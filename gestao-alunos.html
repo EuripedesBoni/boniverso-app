@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101D38"><meta name="robots" content="noindex,nofollow"><title>Gestão de Alunos | BoniVerso</title><link rel="icon" href="./icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fc;color:#183454;font:15px system-ui,-apple-system,sans-serif}header{background:#101d38;color:#fff;padding:18px max(20px,calc((100% - 1040px)/2));display:flex;gap:14px;align-items:center}header img{width:46px;height:46px;border-radius:12px}header strong{display:block;font-size:20px}header small{color:#e5c88a}main{max-width:1080px;margin:auto;padding:26px 20px 50px}.back{color:#285a95;font-weight:650}h1{font-size:clamp(25px,4vw,34px);margin:18px 0 6px;letter-spacing:-.7px}h2{font-size:18px;margin:0;overflow-wrap:anywhere}p{line-height:1.55;margin:8px 0;color:#526a88}.panel,.student{background:white;border:1px solid #dbe5f3;border-radius:18px;padding:20px;box-shadow:0 8px 24px #15345a08}.panel{margin:20px 0}.toolbar,.actions,.pagination{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.toolbar label{flex:1 1 250px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}.student{display:grid;gap:10px;align-content:start}.student p{margin:0;overflow-wrap:anywhere}.tag{display:inline-block;font-size:12px;font-weight:700;color:#315d92;background:#eaf2ff;border-radius:99px;padding:5px 10px}.tag.ok{background:#e4f5ec;color:#1b7049}.tag.warn{background:#fff3db;color:#8a5e1e}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}label{display:grid;gap:5px;font-size:13px;font-weight:650}input,select,button,.btn{min-height:44px;font:inherit;border:1px solid #c7d6eb;border-radius:10px;padding:10px 13px;min-width:0}input,select{width:100%;background:#fff;color:#193553}button,.btn{background:#edf4ff;color:#204f87;font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}button.primary,.btn.primary{background:#2c64b7;color:white;border-color:#2c64b7}button:disabled{opacity:.5;cursor:not-allowed}:focus-visible{outline:3px solid #79a8ef;outline-offset:2px}.status{padding:12px;border-radius:10px;background:#e9f0fc;margin:12px 0;color:#315a89}.status.error{background:#ffedeb;color:#992c2c}.pagination{justify-content:space-between;margin-top:16px}.edit{border-top:1px solid #e0e9f4;padding-top:12px}.muted{font-size:13px;color:#607894}[hidden]{display:none!important}@media(max-width:540px){main{padding:18px 13px 32px}.panel,.student{padding:15px}.fields{grid-template-columns:1fr}.toolbar button{flex:1}.actions>*{flex:1}}
+</style></head>
+<body><header><img src="./icon-192.png" alt=""><div><strong>BoniVerso</strong><small>RSB Educação · Administração</small></div></header>
+<main><a class="back" href="./">← Voltar ao painel</a><h1>Gestão de Alunos</h1><p>Consulte cadastros e atualize dados escolares e pessoais. As matrículas e o histórico acadêmico permanecem preservados.</p>
+<div id="status" class="status" role="status" aria-live="polite">Verificando acesso administrativo…</div>
+<div id="gate" class="actions" hidden><a class="btn primary" href="./mfa-admin.html">Verificar autenticação em dois fatores</a><a class="btn" href="./">Voltar ao BoniVerso</a></div>
+<section id="manager" hidden><div class="panel"><form id="searchForm" class="toolbar"><label>Pesquisar por nome, e-mail, escola ou cidade<input id="search" type="search" maxlength="200" placeholder="Digite para buscar" autocomplete="off"></label><button type="submit" class="primary">Pesquisar</button><button id="reset" type="button">Limpar</button></form><p class="muted">E-mails são apenas consultáveis. Para alterar turmas, séries e acessos, utilize a área de matrículas.</p><a class="btn" href="./turmas.html">Gerenciar matrículas e turmas</a></div><div id="list" class="grid" aria-label="Cadastros de estudantes"></div><div class="pagination"><button id="previous" type="button">Anterior</button><span id="range" class="muted"></span><button id="next" type="button">Próxima</button></div></section>
+</main><script src="./config.js"></script><script type="module">
+const $=s=>document.querySelector(s);
+const node=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==null&&txt!==undefined)e.textContent=String(txt);if(cls)e.className=cls;return e;};
+const btn=(label,action,cls)=>{const b=node('button',label,cls);b.type='button';b.addEventListener('click',action);return b;};
+const field=(label,value,max,required=false)=>{const wrap=node('label',label);const input=node('input');input.value=value??'';input.maxLength=max;input.required=required;input.autocomplete='off';wrap.append(input);return {wrap,input};};
+const data=r=>{if(r.error)throw r.error;return r.data;};
+const msg=(text,error=false)=>{$('#status').textContent=text;$('#status').classList.toggle('error',error);};
+const date=v=>v?new Date(v).toLocaleDateString('pt-BR'):'—';
+let db,offset=0,query='',limit=25,epoch=0,busy=false,allowed=false;
+function clear(){epoch++;allowed=false;busy=false;$('#list').replaceChildren();$('#manager').hidden=true;$('#search').value='';query='';offset=0;}
+function lock(message,mfa=false){clear();$('#gate').hidden=!mfa;msg(message,true);}
+async function authorize(){
+ const u=data(await db.auth.getUser())?.user;if(!u)throw Error('Entre com a sua conta administrativa.');
+ const role=data(await db.rpc('current_staff_role'));if(role!=='admin')throw Error('Esta área é exclusiva do administrador.');
+ const assurance=data(await db.auth.mfa.getAuthenticatorAssuranceLevel());
+ if(assurance.currentLevel!=='aal2'){lock('Confirme o segundo fator para consultar cadastros.',true);return false;}
+ allowed=true;$('#gate').hidden=true;$('#manager').hidden=false;return true;
+}
+async function load(){
+ if(busy||!allowed)return;const seq=++epoch;busy=true;$('#list').replaceChildren();$('#previous').disabled=true;$('#next').disabled=true;msg('Consultando cadastros…');
+ try{
+ const rows=data(await db.rpc('bv_students_list_v1',{p_search:query,p_limit:limit+1,p_offset:offset}))||[];
+ if(seq!==epoch||!allowed)return;
+ const page=rows.slice(0,limit);page.forEach(r=>$('#list').append(card(r)));
+ $('#range').textContent=page.length?'Registros '+(offset+1)+'–'+(offset+page.length):'Nenhum registro';
+ $('#previous').disabled=offset===0;$('#next').disabled=rows.length<=limit;
+ msg(page.length?'Cadastros carregados.':'Nenhum cadastro encontrado para a pesquisa.');
+ }catch(e){if(seq===epoch)lock(e.code==='42501'?'Sessão administrativa não autorizada. Confirme a autenticação em dois fatores.':'Não foi possível consultar os cadastros. Reabra esta página para tentar novamente.',e.code==='42501');}
+ finally{if(seq===epoch)busy=false;}
+}
+function card(r){
+ const el=node('article',null,'student');const heading=node('h2',r.full_name||r.display_name||'Estudante');const tags=node('div');tags.append(node('span',r.email_confirmed?'E-mail confirmado':'E-mail não confirmado','tag '+(r.email_confirmed?'ok':'warn')));
+ el.append(heading,node('p',r.email||'E-mail indisponível'),tags,node('p','Escola: '+(r.school_name||'Não informada')),node('p','Série: '+(r.school_year||'Não informada')),node('p','Localidade: '+([r.city,r.state].filter(Boolean).join(' – ')||'Não informada')),node('p','Cadastro: '+date(r.created_at),'muted'));
+ const actions=node('div',null,'actions');const edit=btn('Editar cadastro',()=>{const old=el.querySelector('form');if(old){old.remove();return;}el.append(editForm(r));});actions.append(edit);el.append(actions);return el;
+}
+function editForm(r){
+ const form=node('form',null,'edit');const fields=node('div',null,'fields');
+ const f={full_name:field('Nome completo',r.full_name||r.display_name,200,true),display_name:field('Nome de exibição',r.display_name,120,true),school_name:field('Escola',r.school_name,200),school_year:field('Série / ano',r.school_year,80),city:field('Cidade',r.city,120)};
+ Object.values(f).forEach(v=>fields.append(v.wrap));const stateWrap=node('label','UF');const state=node('select');state.append(new Option('Não informada',''));for(const uf of 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '))state.append(new Option(uf,uf));state.value=(r.state||'').toUpperCase();stateWrap.append(state);fields.append(stateWrap);
+ const save=node('button','Salvar alterações','primary');save.type='submit';const cancel=btn('Cancelar',()=>form.remove());const footer=node('div',null,'actions');footer.append(save,cancel);const note=node('p','','muted');note.setAttribute('role','status');form.append(fields,footer,note);
+ form.addEventListener('submit',async e=>{
+ e.preventDefault();if(busy||!allowed)return;if(!confirm('Salvar os dados deste estudante?'))return;
+ busy=true;const seq=epoch;save.disabled=true;cancel.disabled=true;
+ try{const args={p_student_id:r.student_id,p_expected_updated_at:r.updated_at,p_state:state.value||null};for(const [k,v] of Object.entries(f))args['p_'+k]=v.input.value.trim()||null;data(await db.rpc('bv_student_profile_update_v1',args));if(seq!==epoch||!allowed)return;busy=false;await load();if(allowed)msg('Cadastro atualizado com sucesso.');}
+ catch(err){if(seq===epoch){if(err.code==='42501')lock('A sessão perdeu a autorização administrativa.',true);else{note.textContent='Alteração não concluída. Confira os dados ou pesquise novamente para recarregar o cadastro.';msg('Nenhuma alteração confirmada.',true);}}}
+ finally{if(seq===epoch){busy=false;save.disabled=false;cancel.disabled=false;}}
+ });return form;
+}
+$('#searchForm').addEventListener('submit',e=>{e.preventDefault();if(busy)return;query=$('#search').value.trim();offset=0;load();});$('#reset').onclick=()=>{if(busy)return;$('#search').value='';query='';offset=0;load();};$('#previous').onclick=()=>{if(!busy){offset=Math.max(0,offset-limit);load();}};$('#next').onclick=()=>{if(!busy){offset+=limit;load();}};
+async function init(){try{const c=window.BONIVERSO_CONFIG||{};if(!c.supabaseUrl||!c.supabasePublishableKey)throw Error('Configuração do aplicativo indisponível.');const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.57.2');db=createClient(c.supabaseUrl,c.supabasePublishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')lock('Sessão encerrada. Entre novamente.');});if(await authorize())await load();}catch(e){lock('Acesso não autorizado ou conexão indisponível. Entre novamente pelo painel.');}}
+window.addEventListener('pagehide',clear);window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});init();
+</script></body></html>
