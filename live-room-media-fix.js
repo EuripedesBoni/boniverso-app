@@ -20,8 +20,7 @@
         }
         const local = card.querySelector('.person-label')?.textContent?.includes('· Você');
         // Não criar um enorme quadro em branco para alunos espectadores.
-        if (local && !card.querySelector('video')) card.hidden = true;
-        else card.hidden = false;
+        card.hidden = false;
       }
     } finally { updating = false; }
   };
