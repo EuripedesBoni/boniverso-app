@@ -17,6 +17,9 @@
     ['Redações enviadas', {
       screen: 'essays', description: 'Abrir minhas redações e propostas'
     }],
+    ['Aulas finalizadas', {url:'./painel-aprendizagem.html',description:'Abrir minhas aulas e progresso'}],
+    ['Redações entregues', {screen:'essays',description:'Abrir minhas redações'}],
+    ['Média nas redações', {screen:'essays',description:'Consultar minhas redações e devolutivas'}],
     ['Aulas concluídas', {
       url: './painel-aprendizagem.html', description: 'Abrir o painel de aprendizagem'
     }]
@@ -54,7 +57,7 @@
 
   function enhance() {
     const view = document.getElementById('view');
-    if (!view || !view.querySelector(':scope > .hero')) return;
+    if (!view || (!view.querySelector(':scope > .hero') && view.querySelector('.page-top h1')?.textContent.trim()!=='Seu desempenho')) return;
     // Somente a página Início tem o banner .hero; não modifica métricas
     // do Professor, do Desempenho ou de qualquer outra página.
     for (const card of view.querySelectorAll(':scope > .stats-row > .stat-card')) {
