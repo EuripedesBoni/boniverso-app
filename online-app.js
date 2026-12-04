@@ -56,6 +56,16 @@ export async function startBoniVerso(db) {
     $('#profileSwitch').innerHTML=`<div class="online-identity">${avatarUrl?`<img src="${esc(avatarUrl)}" alt="Foto do perfil" style="width:28px;height:28px;object-fit:cover;border-radius:50%"/>`:svg('profile')} <div><b>${esc(profile?.display_name||'Estudante')}</b><small>${staffRole?'Professor / equipe':'Estudante'}</small></div></div>`;
     const nav=staffRole?navStaff:navStudent;
     $('#sideNav').innerHTML=nav.map(([k,title,icon])=>`<button class="nav-link ${k===screen?'active':''}" data-online-action="nav" data-id="${k}">${svg(icon)}<span>${esc(title)}</span></button>`).join('');
+    if(staffRole==='admin'){
+      const a=document.createElement('a');
+      a.id='bvStudentManagerNav';
+      a.className='nav-link';
+      a.href='./gestao-alunos.html';
+      a.style.cssText='display:flex;align-items:center;text-decoration:none;gap:12px;min-height:44px';
+      a.innerHTML=svg('profile')+'<span>Gestão de Alunos</span>';
+      const ref=$('#sideNav').querySelector('button[data-id="admin"]');
+      if(ref)ref.insertAdjacentElement('afterend',a);else $('#sideNav').append(a);
+    }
     $('#mobileBottom').innerHTML=nav.slice(0,5).map(([k,title,icon])=>`<button class="mobile-nav-link ${k===screen?'active':''}" data-online-action="nav" data-id="${k}">${svg(icon)}<span>${esc(title)}</span></button>`).join('');
     $('#breadcrumb').textContent=viewNames[screen]||'Início';
     $('#thisYear').textContent=new Date().getFullYear();
