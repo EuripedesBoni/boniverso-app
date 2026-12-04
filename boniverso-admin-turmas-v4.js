@@ -235,5 +235,10 @@
   $('bvAdminClassSelect').addEventListener('change',e=>{selected=e.target.value;render();});
   $('bvAdminRefresh').addEventListener('click',()=>load(selected));
   for(const b of panel.querySelectorAll('[data-mode]'))b.addEventListener('click',()=>{mode=b.dataset.mode;selected='';const s=visible();selected=s[0]?.id||'';render();});
-  await load();
+  const requested=new URLSearchParams(location.search).get('turma');
+  await load(requested||undefined);
+  if(location.hash==='#bvAdminManagerV4'||requested){
+    const jump=()=>{if(!panel.isConnected||!panel.getClientRects().length)return false;panel.scrollIntoView({block:'start'});return true;};
+    if(!jump()){const watch=new MutationObserver(()=>{if(jump())watch.disconnect();});watch.observe(staffHost,{attributes:true,childList:true,subtree:true});setTimeout(()=>watch.disconnect(),5000);}
+  }
 })();
