@@ -1,6 +1,8 @@
 /* BoniVerso RSB Educação — conexão pública Supabase.
    A chave publicável não é secreta; nunca adicione service_role ou sb_secret_. */
 window.BONIVERSO_CONFIG = Object.freeze({
+  turnstileSiteKey: '0x4AAAAAAGfGJEnuRe2SUuhr',
+  turnstileEnabled: false, // Prévia com ?captcha=1; ativar após homologação.
   supabaseUrl: 'https://opzchnufngyegggkpdcn.supabase.co',
   supabasePublishableKey: 'sb_publishable_QWB7lg7Mn3OXxJFK5fGCKQ_ufOtLnGH'
 });
