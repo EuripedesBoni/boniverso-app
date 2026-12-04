@@ -30,8 +30,8 @@
     @media(max-width:560px){body{padding:10px}.content{padding:25px 20px}.brand{padding:19px 20px}.entry{grid-template-columns:1fr;gap:2px}.foot{padding:20px}.toolbar{justify-content:center}}
     @media print{@page{size:A4;margin:14mm}body{padding:0;background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}.toolbar{display:none}.paper{border:none;box-shadow:none;border-radius:0;max-width:none;min-height:auto}.brand{-webkit-print-color-adjust:exact;print-color-adjust:exact}.content{padding:28px 32px}.foot{padding:20px 32px}}
   </style>
-</head>
-<body>
+<link rel="stylesheet" href="./boniverso-module-nav-v26.css?v=26"><link rel="stylesheet" href="./boniverso-busca.css?v=26"></head>
+<body><nav id="bv-module-nav" aria-label="Navegação BoniVerso" data-title="Comprovante de redação"></nav>
   <nav class="toolbar" aria-label="Ações do recibo"><a href="./?pagina=redacoes">← Voltar ao BoniVerso</a><button id="printReceipt" type="button" disabled>Imprimir / Salvar como PDF</button></nav>
   <article class="paper" aria-label="Comprovante de envio de redação">
     <header class="brand"><img src="icon-192.png" alt="Marca do BoniVerso"/><div><b>Boni<span>Verso</span></b><small>RSB EDUCAÇÃO · RECIBO ELETRÔNICO</small></div></header>
@@ -86,5 +86,5 @@
     }
     document.querySelector('#printReceipt').addEventListener('click',()=>window.print());
   </script>
-</body>
+<script defer src="./boniverso-module-nav-v26.js?v=26"></script><script defer src="./boniverso-busca.js?v=26"></script></body>
 </html>
