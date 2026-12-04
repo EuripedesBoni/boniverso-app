@@ -244,5 +244,10 @@
       message('Matrícula concluída em '+label+'. O acesso foi limitado ao destino escolhido.');
     }catch(err){message('Não foi possível matricular: '+(err.message||String(err)),true);}finally{disableButtons(false);}
   });
-  await load();
+  const requested=new URLSearchParams(location.search).get('turma');
+  await load(requested?'class:'+requested:undefined);
+  if(location.hash==='#bvScopedEnrollV5'){
+    const jump=()=>{if(!panel.isConnected||!panel.getClientRects().length)return false;panel.scrollIntoView({block:'start'});return true;};
+    if(!jump()){const watch=new MutationObserver(()=>{if(jump())watch.disconnect();});watch.observe(staff,{attributes:true,childList:true,subtree:true});setTimeout(()=>watch.disconnect(),5000);}
+  }
 })();
