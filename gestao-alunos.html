@@ -39,7 +39,7 @@ async function refreshReadiness(){
  card.append(route(r.ready_members+' de '+r.active_members+' matrículas sem pendências verificadas',admin,'tag '+(Number(r.active_members)>0&&Number(r.ready_members)===Number(r.active_members)?'ok':'warn')));
  const metrics=node('div',null,'metrics');
  metrics.append(metric('Matrículas ativas',r.active_members,admin),metric('E-mails pendentes na turma',r.pending_email,admin),metric('Acessos ao curso pendentes',r.pending_course,admin),metric('Bloqueados ou excluídos',r.blocked_members,admin),metric('Séries ativas',r.active_sections,admin),metric('Propostas no prazo',r.published_assignments,proposals),metric('Materiais do curso vinculado',r.published_resources,materials));card.append(metrics);
- const links=node('div',null,'actions');links.append(route('Abrir sala',room,'btn primary'),route('Gerenciar matrículas',admin),route('Aulas ao vivo','./live-central.html'),route('Diário de Classe','./diario-classe.html?destino='+encodeURIComponent('class:'+r.classroom_id)));card.append(links);el.append(card);
+ const links=node('div',null,'actions');links.append(route('Abrir sala',room,'btn primary'),route('Gerenciar matrículas',admin),route('Aulas ao vivo','./live-central.html?destino='+encodeURIComponent('classroom:'+r.classroom_id)),route('Diário de Classe','./diario-classe.html?destino='+encodeURIComponent('class:'+r.classroom_id)));card.append(links);el.append(card);
  }if(!rows.length)el.textContent='Nenhuma turma ativa.';
  }catch(e){if(allowed)el.textContent='Não foi possível consultar o diagnóstico. Tente atualizar.';}finally{$('#readinessRefresh').disabled=false;}
 }
