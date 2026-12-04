@@ -1,1 +1,36 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Teste Turnstile BoniVerso</title><body style="font:16px system-ui;margin:24px;color:#19365c"><h1>Teste de segurança BoniVerso</h1><p>Prévia do widget. Não solicita senha e não valida tokens no servidor.</p><div id="captcha"></div><p><a href="./?captcha=1">Prévia do login</a></p><script src="./config.js?v=30"></script><script>if(!new URLSearchParams(location.search).has('captcha'))location.replace(location.pathname+'?captcha=1')</script><script src="./boniverso-captcha-v30.js?v=30"></script><script>window.BV_CAPTCHA?.mount(document.getElementById('captcha'))</script></body></html>
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Diagnóstico Turnstile | BoniVerso</title>
+<style>body{font:16px system-ui;margin:24px auto;padding:0 18px;max-width:650px;color:#19365c}section{padding:18px;border:1px solid #d9e1eb;border-radius:12px;margin:16px 0}button{background:#19365c;color:white;border:0;border-radius:8px;padding:12px;font:inherit}button:disabled{opacity:.5}#resultado{white-space:pre-wrap;font-weight:600}</style>
+<h1>Diagnóstico de segurança BoniVerso</h1>
+<section><h2>1. Verificação visual</h2><p>O widget abaixo verifica o navegador; não comprova a validação no servidor.</p><div id="captcha"></div></section>
+<section><h2>2. Teste do servidor</h2><p>Uma única tentativa de login fictícia, sem token de CAPTCHA. Não cria contas, não envia e-mails e não altera sua sessão.</p><button id="testar">Testar bloqueio sem CAPTCHA</button><p id="resultado" role="status" aria-live="polite">Aguardando teste.</p></section>
+<p><a href="./">Voltar ao BoniVerso</a></p>
+<script src="./config.js?v=301"></script><script src="./boniverso-captcha-v30.js?v=301"></script>
+<script>
+window.BV_CAPTCHA?.mount(document.getElementById('captcha'));
+const btn=document.getElementById('testar'),out=document.getElementById('resultado');
+btn.addEventListener('click',async()=>{
+  btn.disabled=true;out.textContent='Consultando o Supabase...';
+  try {
+    const cfg=window.BONIVERSO_CONFIG;
+    if(!cfg?.supabaseUrl||!cfg?.supabasePublishableKey) throw Error('Configuração pública indisponível');
+    const id=crypto.randomUUID();
+    const response=await fetch(cfg.supabaseUrl.replace(/\/$/,'')+'/auth/v1/token?grant_type=password',{
+      method:'POST',credentials:'omit',cache:'no-store',headers:{'apikey':cfg.supabasePublishableKey,'Content-Type':'application/json'},
+      body:JSON.stringify({email:'bv-audit-'+id+'@example.com',password:'BV-test-'+crypto.randomUUID()}),signal:AbortSignal.timeout(12000)
+    });
+    const data=await response.json();
+    const code=String(data.error_code||data.code||'');
+    const msg=String(data.msg||data.message||data.error_description||'');
+    if(!response.ok && code==='captcha_failed' && !/invalid.input.secret|missing.input.secret/i.test(msg)){
+      out.textContent='APROVADO: o servidor recusou a solicitação sem CAPTCHA (captcha_failed, HTTP '+response.status+').';
+    } else if(!response.ok && /invalid.input.secret|missing.input.secret/i.test(msg)){
+      out.textContent='FALHA: configuração da chave secreta rejeitada pelo servidor.';
+    } else if(code==='invalid_credentials'){
+      out.textContent='ATENÇÃO: a solicitação chegou à verificação de credenciais. A exigência de CAPTCHA não foi comprovada.';
+    } else {
+      out.textContent='INCONCLUSIVO: HTTP '+response.status+'; código '+(code||'não informado')+'. Consulte os registros de autenticação.';
+    }
+  } catch(e){out.textContent='INCONCLUSIVO: não foi possível consultar o servidor. Verifique sua conexão.';}
+});
+</script></html>
