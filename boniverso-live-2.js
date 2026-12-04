@@ -69,6 +69,15 @@
     .bv2-late-note{margin-top:12px;color:#b5c7df;font-size:12px}
     @media(max-width:1050px){.bv2-workspace{grid-template-columns:minmax(0,1fr)}.bv2-chat-log{height:310px;min-height:180px}.bv2-media-section{padding:12px}}
     @media(max-width:600px){main{padding:17px 11px 50px}.bv2-videos .tile.bv2-featured video{height:48vw;min-height:210px}main>.controls{padding:10px;gap:7px}.bv2-videos{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}.bv2-chat-head{padding:12px}}
+    .bv2-videos{grid-template-columns:repeat(auto-fill,minmax(115px,1fr))}
+    .bv2-videos .tile:not(.bv2-featured){min-height:100px}
+    .bv2-videos .tile:not(:has(video))::before{content:'👤';display:grid;place-items:center;height:70px;font-size:28px}
+    .bv2-videos .tile:has(video[data-source="screen_share"]){grid-column:1/-1;order:-2;position:relative}
+    .bv2-videos .tile:has(video[data-source="screen_share"]) video[data-source="screen_share"]{height:min(55vh,630px);max-height:630px;width:100%;object-fit:contain}
+    .bv2-videos .tile:has(video[data-source="screen_share"]) video:not([data-source="screen_share"]){position:absolute;bottom:42px;right:12px;width:22%;height:auto;max-height:130px;border:2px solid #d4b479;border-radius:9px;z-index:2}
+    .bv2-chat{position:sticky;top:100px}
+    @media(min-width:800px){.bv2-workspace{grid-template-columns:minmax(0,2.25fr) minmax(260px,1fr)}}
+    @media(max-width:799px){.bv2-chat{position:static}}
     @media(prefers-reduced-motion:reduce){main button,.bv2-videos .tile{transition:none}}
   `;
   document.head.append(style);
@@ -152,9 +161,9 @@
 
   let featuredId = null;
   function updateTiles() {
-    const cards = [...videoRoot.querySelectorAll('.tile')].filter(c => !c.hidden && c.querySelector('video'));
+    const cards = [...videoRoot.querySelectorAll('.tile')].filter(c => !c.hidden); const share=cards.find(c=>c.querySelector('video[data-source="screen_share"]')); if(share)featuredId=share.id;
     if (featuredId && !cards.some(c => c.id === featuredId)) featuredId = null;
-    if (!featuredId && cards.length) featuredId = cards[0].id;
+    if (!featuredId && cards.length) featuredId = (cards.find(c=>c.dataset.staff==='true')||cards.find(c=>c.querySelector('video'))||cards[0]).id;
     for (const card of cards) {
       card.classList.toggle('bv2-featured', card.id === featuredId);
       if (!card.dataset.bv2Ready) {
@@ -168,7 +177,7 @@
       }
       card.setAttribute('aria-pressed', String(card.id === featuredId));
     }
-    count.textContent = cards.length ? `${cards.length} vídeo(s) ativo(s) · Toque para destacar` : 'Aguardando vídeo do professor';
+    count.textContent = cards.length ? `${cards.length} participante(s) · Toque para destacar` : 'Aguardando vídeo do professor';
   }
   const mo = new MutationObserver(() => queueMicrotask(updateTiles));
   mo.observe(videoRoot, {childList: true, subtree: true});
