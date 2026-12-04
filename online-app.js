@@ -63,7 +63,7 @@ export async function startBoniVerso(db) {
       const a=document.createElement('a');
       a.id='bvStudentManagerNav';
       a.className='nav-link';
-      a.href='./gestao-alunos.html?v=20261203-6';
+      a.href='./gestao-alunos.html?v=20261203-7';
       a.style.cssText='display:flex;align-items:center;text-decoration:none;gap:12px;min-height:44px';
       a.innerHTML=svg('profile')+'<span>Gestão de Alunos</span>';
       const ref=$('#sideNav').querySelector('button[data-id="admin"]');
@@ -162,8 +162,8 @@ export async function startBoniVerso(db) {
   }
   function openReview(id){const s=submissions.find(x=>x.id===id);if(!s||!staffRole)return;modal(`<h2>Correção de redação</h2>${s.attachment_path?`<p>📄 Redação enviada como PDF: ${esc(s.attachment_name||'redacao.pdf')}</p>${action('Abrir PDF original','view-essay-pdf',s.id,'btn-sm btn-outline')}`:`<p style="white-space:pre-wrap;line-height:1.7">${esc(s.body)}</p>`}<form id="gradeEssay" data-submission="${esc(id)}" class="section">${formRow('Nota (0–1000)','score','0','number','min="0" max="1000" required')}<div class="form-field"><label>Devolutiva para o aluno</label><textarea name="feedback" required maxlength="5000"></textarea></div><button class="btn" type="submit">Enviar correção</button></form>`);}
   let deepAssignmentUsed=false;
-  async function refresh(next){await fetchData();screen=next||screen;await redraw();if(!deepAssignmentUsed&&screen==='essays'){const id=new URLSearchParams(location.search).get('redacao');if(id){deepAssignmentUsed=true;if(assignments.some(a=>a.id===id)){const button=[...document.querySelectorAll('button[data-online-action="assignment"]')].find(b=>b.dataset.id===id);if(button)button.click();else openAssignment(id);}else toast('Esta proposta não está disponível para sua conta.');}}}
-  function entryScreen(){const q=new URLSearchParams(location.search);if(q.has('redacao'))return 'essays';const p=q.get('pagina');return ({redacoes:'essays',cursos:'courses',desempenho:'performance',planejamento:'planner',perfil:'profile',admin:'admin',correcoes:'corrections',editor:'editor'})[p]||null;}
+  async function refresh(next){await fetchData();screen=next||screen;await redraw();if(!deepAssignmentUsed&&screen==='essays'){const q=new URLSearchParams(location.search);const id=q.get('redacao')||q.get('atividade');if(id){deepAssignmentUsed=true;if(assignments.some(a=>a.id===id)){const button=[...document.querySelectorAll('button[data-online-action="assignment"]')].find(b=>b.dataset.id===id);if(button)button.click();else openAssignment(id);}else toast('Esta proposta não está disponível para sua conta.');}}if(!deepAssignmentUsed&&screen==='courses'){const q=new URLSearchParams(location.search),lesson=q.get('aula'),course=q.get('curso');if(lesson||course){deepAssignmentUsed=true;if(lesson&&lessons.some(l=>l.id===lesson)){await openLesson(lesson);}else if(course&&courses.some(c=>c.id===course)){const button=[...document.querySelectorAll('button[data-online-action="course"]')].find(b=>b.dataset.id===course);if(button)button.click();else await openCourse(course);}else toast('Este conteúdo não está disponível para sua conta.');}}}
+  function entryScreen(){const q=new URLSearchParams(location.search);if(q.has('redacao')||q.has('atividade'))return 'essays';if(q.has('curso')||q.has('aula'))return 'courses';const p=q.get('pagina');return ({redacoes:'essays',cursos:'courses',desempenho:'performance',planejamento:'planner',perfil:'profile',admin:'admin',correcoes:'corrections',editor:'editor'})[p]||null;}
   function setBusy(form,busy){const b=form?.querySelector('button[type="submit"]');if(b)b.disabled=busy;}
   document.addEventListener('click', async ev=>{
     const button=ev.target.closest('[data-online-action]');if(!button)return;
