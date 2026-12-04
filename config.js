@@ -147,3 +147,19 @@ window.BONIVERSO_CONFIG = Object.freeze({
   const css=document.createElement('link');css.rel='stylesheet';css.href='./turmas-navegacao.css';document.head.append(css);
   const script=document.createElement('script');script.src='./turmas-navegacao.js';script.defer=true;document.head.append(script);
 })();
+
+
+/* BoniVerso: gesto global de atualização, com proteção de edição e aulas. */
+(() => {
+ if(window.__bvPullRefresh) return; window.__bvPullRefresh=true;
+ let start=null, distance=0, dirty=false, indicator;
+ const protectedPage=()=> /live-room|live-session|redac|editor|checkout|pagamento/i.test(location.pathname+' '+location.search) || !!document.querySelector('video:not([paused]),[contenteditable="true"]:focus');
+ document.addEventListener('input',e=>{if(e.target.matches('input:not([type=search]),textarea,select,[contenteditable]'))dirty=true;},true);
+ function top(){return (document.scrollingElement?.scrollTop||0)<=1;}
+ function hide(){if(indicator)indicator.hidden=true;start=null;distance=0;}
+ function show(text){if(!indicator){indicator=document.createElement('div');indicator.setAttribute('role','status');Object.assign(indicator.style,{position:'fixed',top:'max(8px, env(safe-area-inset-top))',left:'50%',transform:'translateX(-50%)',zIndex:'2147483647',background:'#172b49',color:'#fff',padding:'12px 20px',borderRadius:'24px',boxShadow:'0 4px 18px #0004',font:'600 14px system-ui',pointerEvents:'none',whiteSpace:'nowrap'});document.body.append(indicator);}indicator.hidden=false;indicator.textContent=text;}
+ document.addEventListener('touchstart',e=>{hide();if(e.touches.length!==1||!top()||e.target.closest('input,textarea,select,button,a,[contenteditable],video,iframe'))return;for(let n=e.target;n&&n!==document.body;n=n.parentElement){if(n.scrollHeight>n.clientHeight+5&&/auto|scroll/.test(getComputedStyle(n).overflowY))return;}start={x:e.touches[0].clientX,y:e.touches[0].clientY};},{passive:true});
+ document.addEventListener('touchmove',e=>{if(!start||e.touches.length!==1)return;const t=e.touches[0],dy=t.clientY-start.y;if(dy<0||Math.abs(t.clientX-start.x)>Math.max(30,dy*.7)||!top()){hide();return;}distance=dy;if(dy>25){if(e.cancelable)e.preventDefault();show(dy>=95?'Solte para atualizar':'↓ Puxe para atualizar');}},{passive:false});
+ document.addEventListener('touchcancel',hide,{passive:true});
+ document.addEventListener('touchend',()=>{const refresh=start&&distance>=95;hide();if(!refresh)return;if(dirty||protectedPage()){if(!confirm('Atualizar esta página? Alterações não salvas ou uma transmissão em andamento podem ser interrompidas.'))return;}show('Atualizando…');location.reload();},{passive:true});
+})();
