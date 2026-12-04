@@ -37,3 +37,6 @@
   .login-hero p { max-width: 155px; font-size: 10px; }
   .login-teacher { height: 64%; right: -12%; }
 }
+
+/* Navegação integrada 2.4 */
+.bv-title-link{font:inherit;font-weight:inherit;background:none;border:0;padding:0;color:inherit;cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:3px}.bv-title-link:focus-visible{outline:3px solid #8ab7f0;outline-offset:3px}.bv-title-link:hover{color:#326ac2}

@@ -38,7 +38,7 @@
   .essay-info .btn{align-self:stretch;margin-top:6px}
   @media(max-width:480px){.essay-area{margin-inline:-3px}}
  </style>
-</head>
+<style>button.bv-jump{appearance:none;-webkit-appearance:none;font:inherit;color:inherit;text-align:left;cursor:pointer;position:relative;padding-right:28px!important}button.bv-jump:after{content:'›';position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:22px;color:#3978c5}button.bv-jump:hover{box-shadow:0 4px 16px #204b8520;border-color:#8bb0e2}button.bv-jump:focus-visible,.bv-title-link:focus-visible{outline:3px solid #8ab7f0;outline-offset:3px}.bv-title-link{font:inherit;font-weight:inherit;color:inherit;background:transparent;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:3px;min-height:32px}.bv-title-link:hover{color:#326ac2}a.bv-title-link{text-decoration:underline}button.bv-jump[aria-pressed=true]{border-color:#2e67b9;background:#eaf2ff}</style></head>
 <body>
 <header><a class="brand" href="./"><img src="icon-192.png" alt="BoniVerso" /><span>Boni<em>Verso</em></span></a><nav class="header-links" aria-label="Navegação"><a href="./">Início</a><a href="./turmas.html">Minhas turmas</a><a href="./painel-aprendizagem.html">Meu aprendizado</a></nav></header>
 <main>
@@ -153,9 +153,9 @@
    const card=el('article',null,'item');const head=el('div',null,'item-top');head.append(el('span',weekLabel(m.week_start),'pill'));
    if(staff)head.append(el('span',m.published?'Publicado':'Rascunho',m.published?'pill':'pill draft'));
    const name=getRoom(m.classroom_id)?.name||'Turma';const sec=m.section_id?(getSection(m.section_id)?.label||'Série específica'):'Toda a turma';
-   const title=el('h3',m.title);const metadata=el('div',name+' · '+sec,'meta');const desc=el('p',m.description||'Material de repertório e leitura da semana.','description');
+   const title=el('h3');const titleButton=el('button',m.title+' ›','bv-title-link');titleButton.type='button';title.append(titleButton);const metadata=el('div',name+' · '+sec,'meta');const desc=el('p',m.description||'Material de repertório e leitura da semana.','description');
    const filename=el('div','📄 '+m.original_filename,'meta');filename.style.overflowWrap='anywhere';
-   const acts=el('div',null,'actions');const download=el('button','⬇ Baixar PDF','btn');download.type='button';download.addEventListener('click',()=>downloadFile(m,download));acts.append(download);
+   const acts=el('div',null,'actions');const download=el('button','⬇ Baixar PDF','btn');download.type='button';download.addEventListener('click',()=>downloadFile(m,download));acts.append(download);titleButton.onclick=()=>{if(!download.disabled)download.click();};
    const linked=!!m.essay_course_id;
    if(staff){const publish=el('button',m.published?'Ocultar dos alunos':linked?'✓ Publicar repertório e redação':'✓ Publicar apenas repertório',m.published?'btn warn':'btn secondary');publish.type='button';publish.addEventListener('click',()=>togglePublish(m,publish));acts.append(publish)}
    const essay=el('div',null,'essay-info');

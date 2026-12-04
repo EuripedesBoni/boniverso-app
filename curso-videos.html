@@ -145,7 +145,7 @@ async function startVideo(v,forceStart=false){
  }
 }
 function moduleGroup(id){return modules.find(m=>m.id===id)?.title||'Aulas sem módulo'}
-function itemButton(v){const b=make('button',null,'video-row'+(active&&key(active)===key(v)?' current':''));b.type='button';const ic=make('span',v.source==='meet'?'📹':'🔴','video-ico');const info=make('span',null,'video-info');info.append(make('b',v.title));const meta=progress.get(key(v));info.append(make('small',(v.source==='meet'?'Meet':'Live')+(meta?.completed?' · ✓ Concluída':meta?.position_seconds?' · Continuar '+formatTime(meta.position_seconds):' · Ainda não iniciada')));const pbar=make('span',null,'progress');const filled=make('span');filled.style.width=percent(v)+'%';pbar.append(filled);info.append(pbar);b.append(ic,info);b.onclick=()=>startVideo(v);return b}
+function itemButton(v){const b=make('button',null,'video-row'+(active&&key(active)===key(v)?' current':''));b.type='button';b.dataset.videoId=v.id;b.dataset.videoSource=v.source;const ic=make('span',v.source==='meet'?'📹':'🔴','video-ico');const info=make('span',null,'video-info');info.append(make('b',v.title));const meta=progress.get(key(v));info.append(make('small',(v.source==='meet'?'Meet':'Live')+(meta?.completed?' · ✓ Concluída':meta?.position_seconds?' · Continuar '+formatTime(meta.position_seconds):' · Ainda não iniciada')));const pbar=make('span',null,'progress');const filled=make('span');filled.style.width=percent(v)+'%';pbar.append(filled);info.append(pbar);b.append(ic,info);b.onclick=()=>startVideo(v);return b}
 function renderList(){const q=$('search').value.toLocaleLowerCase('pt-BR').trim();const list=$('list');list.replaceChildren();if(!items.length){list.append(make('div','Nenhuma videoaula publicada neste curso.','empty'));return}
  const visible=items.filter(v=>v.title.toLocaleLowerCase('pt-BR').includes(q));
  if(!visible.length){list.append(make('div','Nenhum vídeo encontrado com esse título.','empty'));return}
@@ -190,6 +190,6 @@ $('restart').addEventListener('click',()=>{if(!player)return;seekPending=false;a
 $('renew').addEventListener('click',()=>{if(active)startVideo(active)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&player)saveProgress()});
 window.addEventListener('pagehide',()=>{if(player)saveProgress()});
-try{await load()}catch(e){status(textError(e),true);$('list').replaceChildren(make('div',textError(e),'empty'));$('overall').textContent='Indisponível'}
+try{await load();const q=new URLSearchParams(location.search),v=items.find(x=>x.id===q.get('video')&&x.source===q.get('origem'));if(v){const row=[...document.querySelectorAll('button[data-video-id]')].find(x=>x.dataset.videoId===v.id&&x.dataset.videoSource===v.source);if(row){row.style.outline='3px solid #8ab7f0';row.scrollIntoView({block:'center'});row.focus({preventScroll:true});status('Videoaula selecionada. Toque para assistir.');}}}catch(e){status(textError(e),true);$('list').replaceChildren(make('div',textError(e),'empty'));$('overall').textContent='Indisponível'}
 </script>
 </body></html>

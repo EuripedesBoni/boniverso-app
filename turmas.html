@@ -19,7 +19,7 @@
  @media(max-width:600px){main{padding:17px 12px 60px}.card{padding:17px}.grid{grid-template-columns:1fr}header{padding:14px}header b{font-size:18px}.btn{padding:11px}}
  @media print{header,.no-print,.notice,.report-toolbar,#staff-view > :not(#report-panel){display:none!important}body{background:white}main{max-width:none;padding:0}.card{box-shadow:none;border:0;padding:0}.report-sheet{display:block!important}.report-sheet table{min-width:0}th,td{font-size:10px}h1{font-size:18px}}
  </style>
-</head>
+<style>button.bv-jump{appearance:none;-webkit-appearance:none;font:inherit;color:inherit;text-align:left;cursor:pointer;position:relative;padding-right:28px!important}button.bv-jump:after{content:'›';position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:22px;color:#3978c5}button.bv-jump:hover{box-shadow:0 4px 16px #204b8520;border-color:#8bb0e2}button.bv-jump:focus-visible,.bv-title-link:focus-visible{outline:3px solid #8ab7f0;outline-offset:3px}.bv-title-link{font:inherit;font-weight:inherit;color:inherit;background:transparent;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:3px;min-height:32px}.bv-title-link:hover{color:#326ac2}a.bv-title-link{text-decoration:underline}button.bv-jump[aria-pressed=true]{border-color:#2e67b9;background:#eaf2ff}</style></head>
 <body>
 <header>
  <div class="identity"><img src="icon-192.png" alt="BoniVerso"/><div><b>Boni<span style="color:#d6b16f">Verso</span></b><small>Turmas e séries · RSB Educação</small></div></div>
@@ -37,7 +37,7 @@
    </div>
    <div class="card"><h2>Minhas matrículas</h2><div id="my-classes">Carregando…</div></div>
   </div>
-  <div class="card spaced"><h2>Atividades das minhas séries</h2><p class="muted">Após a matrícula, as propostas aparecerão na página Redações do BoniVerso.</p><div id="my-tasks"></div><div class="actions"><a class="btn" href="./">Abrir Redações no aplicativo</a></div></div>
+  <div class="card spaced"><h2>Atividades das minhas séries</h2><p class="muted">Após a matrícula, as propostas aparecerão na página Redações do BoniVerso.</p><div id="my-tasks"></div><div class="actions"><a class="btn" href="./?pagina=redacoes">Abrir Redações no aplicativo</a></div></div>
  </div>
  <div id="staff-view" class="hidden">
   <div class="notice success">Professor autorizado. Códigos de inscrição são confidenciais e devem ser entregues aos alunos da série correta.</div>
@@ -88,7 +88,7 @@ function myStudentView(){
  $('#my-classes').innerHTML=own.length?own.map(m=>`<div class="section"><strong>${esc(sectionName(m.section_id))}</strong><p class="muted">Matrícula ativa desde ${esc(fmtDate(m.joined_at))}</p></div>`).join(''):'<p class="muted">Você ainda não tem matrícula nas turmas escolares.</p>';
  const ownedSections=new Set(own.map(m=>m.section_id));
  const tasks=assignments.filter(a=>a.published&&a.section_id&&ownedSections.has(a.section_id));
- $('#my-tasks').innerHTML=tasks.length?tasks.map(a=>`<div class="section"><strong>${esc(a.title)}</strong><div class="statline"><span>${esc(sectionName(a.section_id))}</span><span>${esc(genreNames[a.writing_genre]||'Redação')}</span><span>Prazo: ${esc(fmtDate(a.due_at))}</span></div></div>`).join(''):'<p class="muted">Nenhuma proposta específica da sua série ainda. Confira a página Redações para outras atividades disponíveis.</p>';
+ $('#my-tasks').innerHTML=tasks.length?tasks.map(a=>`<div class="section"><strong><a href="./?redacao=${encodeURIComponent(a.id)}" class="bv-title-link">${esc(a.title)} ›</a></strong><div class="statline"><span>${esc(sectionName(a.section_id))}</span><span>${esc(genreNames[a.writing_genre]||'Redação')}</span><span>Prazo: ${esc(fmtDate(a.due_at))}</span></div></div>`).join(''):'<p class="muted">Nenhuma proposta específica da sua série ainda. Confira a página Redações para outras atividades disponíveis.</p>';
 }
 function staffView(){
  $('#staff-view').classList.remove('hidden');

@@ -12,17 +12,17 @@ main{max-width:1250px;margin:auto;padding:25px 16px 75px}.hero{background:linear
 .record-body{display:grid;grid-template-columns:minmax(240px,1fr) minmax(240px,1fr);gap:16px;margin:15px 0 12px}.record-body p{margin:5px 0}.labelled{display:grid;grid-template-columns:1fr auto;align-items:end;gap:9px}.action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px;border-top:1px solid #e4ebf4;padding-top:15px}.hide{display:none!important}.empty{background:white;border:1px dashed #bed0e7;border-radius:15px;padding:30px;text-align:center;color:#627794}.note{font-size:13px;color:#637895;margin:14px 2px}
 @media(max-width:900px){.filters{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr 1fr}}
 @media(max-width:600px){main{padding:15px 10px 60px}.hero{padding:22px}.record-body,.filters{grid-template-columns:1fr}.metric b{font-size:25px}.record{padding:14px}header{padding:15px}.btn{padding:10px 12px}}
-</style></head><body>
+</style><style>button.bv-jump{appearance:none;-webkit-appearance:none;font:inherit;color:inherit;text-align:left;cursor:pointer;position:relative;padding-right:28px!important}button.bv-jump:after{content:'›';position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:22px;color:#3978c5}button.bv-jump:hover{box-shadow:0 4px 16px #204b8520;border-color:#8bb0e2}button.bv-jump:focus-visible,.bv-title-link:focus-visible{outline:3px solid #8ab7f0;outline-offset:3px}.bv-title-link{font:inherit;font-weight:inherit;color:inherit;background:transparent;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:3px;min-height:32px}.bv-title-link:hover{color:#326ac2}a.bv-title-link{text-decoration:underline}button.bv-jump[aria-pressed=true]{border-color:#2e67b9;background:#eaf2ff}</style></head><body>
 <header><strong>Boni<span>Verso</span> · Gestão Live</strong><nav><a href="./live-central.html">🎥 Aulas online</a><a href="./biblioteca-live.html">📚 Biblioteca</a><a href="./">Início</a></nav></header>
 <main>
 <section class="hero"><small>RSB EDUCAÇÃO · ACESSO EXCLUSIVO À EQUIPE</small><h1>Gerenciamento de gravações</h1><p>Organize videoaulas por curso ou turma, controle publicações e acompanhe o processamento com segurança.</p></section>
-<div class="stats" role="group" aria-label="Indicadores"><div class="metric"><b id="n-total">—</b><small>Gravações ativas</small></div><div class="metric"><b id="n-ready">—</b><small>Concluídas</small></div><div class="metric"><b id="n-published">—</b><small>Publicadas</small></div><div class="metric"><b id="n-processing">—</b><small>Em processamento</small></div></div>
+<div class="stats" role="group" aria-label="Indicadores"><button class="metric bv-jump" type="button" data-record-filter="all"><b id="n-total">—</b><small>Gravações ativas</small></button><button class="metric bv-jump" type="button" data-record-filter="ready"><b id="n-ready">—</b><small>Concluídas</small></button><button class="metric bv-jump" type="button" data-record-filter="published"><b id="n-published">—</b><small>Publicadas</small></button><button class="metric bv-jump" type="button" data-record-filter="processing"><b id="n-processing">—</b><small>Em processamento</small></button></div>
 <p id="message" class="message" role="status">Verificando sua conta e carregando gravações…</p>
 <section class="panel" id="main-panel" hidden>
 <h2>Pesquisar e organizar</h2><div class="filters">
 <div><label for="q">Buscar gravação</label><input id="q" type="search" placeholder="Título da aula ou nome do curso"></div>
 <div><label for="target-filter">Curso / turma</label><select id="target-filter"><option value="all">Todos os destinos</option></select></div>
-<div><label for="state-filter">Situação</label><select id="state-filter"><option value="all">Todas (exceto lixeira)</option><option value="published">Publicadas</option><option value="hidden">Ocultas / em revisão</option><option value="processing">Em processamento</option><option value="failed">Com falha</option><option value="trash">Lixeira</option></select></div>
+<div><label for="state-filter">Situação</label><select id="state-filter"><option value="all">Todas (exceto lixeira)</option><option value="ready">Concluídas</option><option value="published">Publicadas</option><option value="hidden">Ocultas / em revisão</option><option value="processing">Em processamento</option><option value="failed">Com falha</option><option value="trash">Lixeira</option></select></div>
 <button class="btn alt" id="reload" type="button">↻ Atualizar</button>
 </div></section>
 <div id="items" class="list"></div>
@@ -83,9 +83,10 @@ function makeCard(r){
  }
  outer.append(actions);return outer;
 }
+document.querySelectorAll('[data-record-filter]').forEach(b=>b.onclick=()=>{if($('main-panel').hidden)return;$('q').value='';$('target-filter').value='all';$('state-filter').value=b.dataset.recordFilter;render();$('items').scrollIntoView({block:'start'});});
 function render(){const q=$('q').value.trim().toLocaleLowerCase('pt-BR'),t=$('target-filter').value,s=$('state-filter').value;const visible=recordings.filter(r=>{
  const matchesTrash=s==='trash'?!!r.deleted_at:!r.deleted_at;if(!matchesTrash)return false;
- if(s==='published'&&!r.is_published)return false;
+ if(s==='ready'&&r.state!=='ready')return false;if(s==='published'&&!r.is_published)return false;
  if(s==='hidden'&&(r.is_published||r.state!=='ready'))return false;
  if(s==='processing'&&!['pending','processing','recording'].includes(r.state))return false;
  if(s==='failed'&&r.state!=='failed')return false;
