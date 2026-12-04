@@ -2,7 +2,8 @@
    A chave publicável não é secreta; nunca adicione service_role ou sb_secret_. */
 window.BONIVERSO_CONFIG = Object.freeze({
   turnstileSiteKey: '0x4AAAAAAGfGJEnuRe2SUuhr',
-  turnstileEnabled: false, // Prévia com ?captcha=1; ativar após homologação.
+  turnstileEnabled: true, // Widget visível em todos os formulários.
+  turnstileRequired: false, // A exigência efetiva depende do Supabase Auth.
   supabaseUrl: 'https://opzchnufngyegggkpdcn.supabase.co',
   supabasePublishableKey: 'sb_publishable_QWB7lg7Mn3OXxJFK5fGCKQ_ufOtLnGH'
 });
