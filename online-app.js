@@ -63,7 +63,7 @@ export async function startBoniVerso(db) {
       const a=document.createElement('a');
       a.id='bvStudentManagerNav';
       a.className='nav-link';
-      a.href='./gestao-alunos.html?v=20261203-2';
+      a.href='./gestao-alunos.html?v=20261203-3';
       a.style.cssText='display:flex;align-items:center;text-decoration:none;gap:12px;min-height:44px';
       a.innerHTML=svg('profile')+'<span>Gestão de Alunos</span>';
       const ref=$('#sideNav').querySelector('button[data-id="admin"]');
