@@ -46,8 +46,8 @@
     @media(max-width:740px){main{padding:17px 13px 55px}.hero{padding:23px 20px}.panel{padding:16px 13px}.tools{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}header{padding:15px 17px}.bar{align-items:stretch}.bar .actions{width:100%}}
     @media(max-width:400px){.tile-actions .btn{flex:1 1 100%}}
   </style>
-</head>
-<body>
+<link rel="stylesheet" href="./boniverso-module-nav-v26.css?v=26"><link rel="stylesheet" href="./boniverso-busca.css?v=26"></head>
+<body><nav id="bv-module-nav" aria-label="Navegação BoniVerso" data-title="Gestão de vídeos"></nav>
 <header><a href="./" class="brand">Boni<em>Verso</em> · Gestão de Vídeos</a><nav aria-label="Navegação"><a href="./biblioteca-live.html">📚 Biblioteca</a><a href="./importar-videos.html">⬆ Importar Meet</a><a href="./painel-gravacoes.html">🎬 Gerenciar lives</a><a href="./">⌂ Início</a></nav></header>
 <main>
   <section class="hero"><span class="eyebrow">RSB EDUCAÇÃO · ÁREA DO PROFESSOR</span><h1>Gerenciar aulas gravadas</h1><p>Organize vídeos importados do Google Meet e gravações das aulas ao vivo em um único lugar. Publique somente para os cursos ou turmas autorizados.</p></section>
@@ -166,5 +166,5 @@ $('export').addEventListener('click',()=>{const rows=[['Título','Origem','Curso
  const u=await db.auth.getUser();if(u.error||!u.data?.user)throw Error('Entre no BoniVerso antes de abrir esta página.');const r=await db.rpc('current_staff_role');if(r.error)throw r.error;role=r.data;if(!['admin','teacher'].includes(role))throw Error('Acesso restrito a professores e administradores autorizados.');$('workspace').hidden=false;await load()}
  catch(e){$('workspace').hidden=true;msg('Gestão de vídeos indisponível: '+(e.message||String(e)),true)}})();
 </script>
-</body>
+<script defer src="./boniverso-module-nav-v26.js?v=26"></script><script defer src="./boniverso-busca.js?v=26"></script></body>
 </html>
