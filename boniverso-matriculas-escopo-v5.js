@@ -178,13 +178,13 @@
       const card=elt('div',undefined,'bv-sc-member');
       const info=elt('div');
       info.append(elt('strong',profile?.full_name||profile?.display_name||'Estudante cadastrado'));
-      const origin=e.source==='purchase'?'Compra registrada':e.source==='admin_grant'?'Acesso administrativo':'Acesso promocional';
+      const origin=e.source==='purchase'?'Compra registrada':e.source==='admin_grant'?'Matrícula autorizada pela administração':'Acesso promocional';
       info.append(elt('small',origin));card.append(info);
       const action=elt('button',e.source==='admin_grant'?'Revogar acesso ao curso':'Acesso preservado',e.source==='admin_grant'?'danger':'');
       action.type='button';action.disabled=e.source!=='admin_grant';
       if(e.source==='admin_grant')action.addEventListener('click',async()=>{
         if(saving)return;
-        if(!confirm('Revogar somente o acesso administrativo ao curso deste estudante? Compras e redações não serão apagadas.'))return;
+        if(!confirm('Revogar somente a matrícula autorizada pela administração neste curso? Compras e redações não serão apagadas.'))return;
         disableButtons(true);
         try{
           await req(db.rpc('bv_admin_revoke_course_v1',{p_course_id:id,p_student_id:e.user_id}));
