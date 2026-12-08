@@ -9,7 +9,10 @@ export async function startBoniVerso(db) {
   const svg = (name,size=19) => { const p={home:'<path d="m3 10 9-7 9 7v10H3z"/>',book:'<path d="M12 6c-3-2-6-2-10-2v15c4 0 7 0 10 2m0-15c3-2 6-2 10-2v15c-4 0-7 0-10 2m0-15v15"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',pen:'<path d="m4 20 4-1L20 7l-4-4L4 15zM14 5l4 4"/>',chart:'<path d="M4 20v-8m5 8V5m5 15v-5m5 5V8"/>',profile:'<circle cx="12" cy="8" r="4"/><path d="M4 22c0-5 3-8 8-8s8 3 8 8"/>',people:'<circle cx="8" cy="8" r="3"/><path d="M2 20v-2a6 6 0 0 1 12 0v2m3-13a3 3 0 0 1 0 6"/>',credit:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 11h20"/>',check:'<path d="m4 12 5 5L20 6"/>',plus:'<path d="M12 5v14M5 12h14"/>',play:'<path d="m8 5 11 7-11 7z"/>',lock:'<rect x="5" y="10" width="14" height="12" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',logout:'<path d="M10 4H4v16h6m5-3 5-5-5-5m5 5H8"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>'}[name]||'<circle cx="12" cy="12" r="9"/>'; return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">${p}</svg>`; };
   const originalShell = $('#app').innerHTML;
   let courseOnly=false;
-  let user=null, profile=null, staffRole=null, screen='home', recovery=false, avatarUrl=null, accountStatus='active';
+  let user=null, profile=null, staffRole=null, screen='home', recovery=false, avatarUrl=null, accountStatus='active', contact=null, contactError=false, passwordBusy=false;
+  const currentPasswordEnforced=window.BONIVERSO_CONFIG?.requireCurrentPasswordEnabled===true;
+  const contactLabel=v=>{const s=String(v||'');return /^\+55\d{11}$/.test(s)?'+55 ('+s.slice(3,5)+') '+s.slice(5,10)+'-'+s.slice(10):s||'Não cadastrado';};
+  window.addEventListener('bv-contact-updated',e=>{if(user&&e.detail?.user_id===user.id){contact={mobile:e.detail.mobile};contactError=false;const field=$('#bvProfileMobile');if(field)field.value=contactLabel(contact.mobile);}});
   let courses=[],lessons=[],tasks=[],assignments=[],submissions=[],plans=[],enrollments=[],progress=[];
   const viewNames={home:'Início',courses:'Cursos',planner:'Plano de estudos',essays:'Redações',performance:'Desempenho',plans:'Planos',profile:'Meu perfil',admin:'Painel do professor',editor:'Editor de cursos',corrections:'Correções',roadmap:'Evolução do projeto'};
   const navStudent=[['home','Início','home'],['courses','Cursos','book'],['planner','Meu planejamento','calendar'],['essays','Redações','pen'],['performance','Desempenho','chart'],['plans','Assinaturas','credit'],['profile','Meu perfil','profile']];
@@ -43,7 +46,8 @@ export async function startBoniVerso(db) {
       one(db.from('enrollments').select('course_id,valid_until').eq('user_id',user.id)),
       one(db.from('lesson_progress').select('lesson_id,completed_at').eq('user_id',user.id))
     ]);
-    profile=p;avatarUrl=null;
+    profile=p;avatarUrl=null;contact=null;contactError=false;
+    const ownContact=await db.from('bv_contact_preferences').select('mobile').eq('user_id',user.id).maybeSingle();contactError=!!ownContact.error;contact=ownContact.data||null;
     if(profile?.avatar_path){
       const {data:avatarLink,error:avatarError}=await db.storage.from('boniverso-avatars').createSignedUrl(profile.avatar_path,3600);
       if(!avatarError)avatarUrl=avatarLink?.signedUrl||null;
@@ -115,12 +119,13 @@ export async function startBoniVerso(db) {
         ${formRow('Cidade (opcional)','city',profile?.city||'','text','maxlength="80"')}
         <div class="form-field"><label for="f_state">UF (opcional)</label><select name="state" id="f_state">${ufOpts}</select></div>
         <div class="form-field"><label>E-mail de acesso (não editável aqui)</label><input value="${esc(user.email)}" disabled autocomplete="off"/></div>
+        <div class="form-field"><label for="bvProfileMobile">Celular cadastrado</label><input id="bvProfileMobile" type="tel" value="${esc(contactError?'Consulta indisponível':contactLabel(contact?.mobile))}" readonly autocomplete="off"/><small class="muted">Seu número é privado. Use a opção abaixo para cadastrar ou atualizar.</small><button type="button" class="btn btn-sm btn-outline" data-online-action="edit-contact">Cadastrar / atualizar celular</button></div>
         <button class="btn" type="submit">Salvar meus dados</button>
       </form>
       <p class="muted section">A escola informada no perfil não concede acesso automático a uma turma. As matrículas serão configuradas na Etapa 3.</p>
     </div>
     <div class="panel"><h2 class="section-title">Segurança da conta</h2><p><a class="btn btn-outline" href="./privacidade.html?v=29">Privacidade e meus dados ›</a></p><p class="muted">Altere sua senha com segurança ou solicite um link de recuperação por e-mail.</p>
-      <form id="changePassword" class="section">${formRow('Nova senha','password','','password','required minlength="10" maxlength="128" autocomplete="new-password"')}${formRow('Confirmar nova senha','password_confirm','','password','required minlength="10" maxlength="128" autocomplete="new-password"')}<button class="btn" type="submit">Trocar minha senha</button></form>
+      <form id="changePassword" class="section"><fieldset ${currentPasswordEnforced?'':'disabled'} style="border:0;margin:0;padding:0;min-width:0">${formRow('Senha atual','current_password','','password','required maxlength="128" autocomplete="current-password"')}${formRow('Nova senha','password','','password','required minlength="10" maxlength="128" autocomplete="new-password"')}${formRow('Confirmar nova senha','password_confirm','','password','required minlength="10" maxlength="128" autocomplete="new-password"')}<button class="btn" type="submit">Trocar minha senha</button></fieldset>${currentPasswordEnforced?'':'<p class="muted" role="status">A troca por senha atual está temporariamente indisponível até a configuração de segurança ser ativada. Utilize a recuperação por e-mail, se necessário.</p>'}</form>
       <div class="section"><p class="muted">Esqueceu a senha? Enviaremos um link para o e-mail cadastrado.</p><div id="bvProfileCaptcha" hidden></div>${action('Enviar link para recuperar acesso','send-password-recovery','','btn-outline')}</div>
       <div class="section">${action('Sair da conta','signout','','btn-outline')}</div>
       <div class="callout section">Nunca compartilhe sua senha. A recuperação acontece somente pelo e-mail de sua conta.</div>
@@ -195,6 +200,7 @@ export async function startBoniVerso(db) {
         await db.storage.from('boniverso-avatars').remove([oldPath]);
         await refresh('profile');toast('Foto removida do perfil.');return;
       }
+      if(act==='edit-contact'){window.dispatchEvent(new Event('bv-open-contact'));return;}
       if(act==='send-password-recovery'){if(!user?.email)throw Error('E-mail não encontrado.');if(button.disabled)return;const host=$('#bvProfileCaptcha');button.disabled=true;try{const {error}=await db.auth.resetPasswordForEmail(user.email,{redirectTo:location.origin+location.pathname,...captchaOptions(host)});if(error)throw error;toast('Se o e-mail estiver habilitado, enviaremos um link para recuperar sua senha. Confira também o spam.');}finally{window.BV_CAPTCHA?.reset(host);button.disabled=false;}return;}
       if(act==='course-title'){const target=[...document.querySelectorAll('#view button[data-online-action="course"]')].find(b=>b.dataset.id===id);if(target)target.click();else await openCourse(id);return;}
       if(act==='course')return openCourse(id);
@@ -251,8 +257,14 @@ export async function startBoniVerso(db) {
           const password=String(d.password||''), confirmPassword=String(d.password_confirm||'');
           if(password.length<10||password.length>128)throw Error('A nova senha deve ter de 10 a 128 caracteres.');
           if(password!==confirmPassword)throw Error('A confirmação não corresponde à nova senha.');
-          const {error}=await db.auth.updateUser({password});
-          if(error)throw error;
+          const isRecovery=recovery===true;
+          if(!isRecovery&&!currentPasswordEnforced)throw Error('Troca por senha atual indisponível. Utilize a recuperação por e-mail.');
+          const current=String(d.current_password||'');
+          if(!isRecovery&&!current)throw Error('Informe a senha atual.');
+          if(!isRecovery&&current===password)throw Error('Escolha uma nova senha diferente da atual.');
+          passwordBusy=true;
+          const {error}=await db.auth.updateUser(isRecovery?{password}:{password,current_password:current});
+          if(error){if(error.code==='current_password_mismatch'||error.code==='current_password_required')throw Error('Senha atual incorreta. Nenhuma alteração foi realizada.');throw error;}
           recovery=false;
           const signedOut=await db.auth.signOut({scope:'local'});
           if(signedOut.error)throw signedOut.error;
@@ -322,7 +334,7 @@ export async function startBoniVerso(db) {
       }
       if(result?.error)throw result.error;
       close();await refresh();toast('Informações salvas com segurança.');
-    }catch(err){toast(errorLabel(err));}finally{if(f.id==='authForm')window.BV_CAPTCHA?.reset(f.querySelector('#bvAuthCaptcha'));setBusy(f,false);}
+    }catch(err){toast(errorLabel(err));}finally{if(f.id==='authForm')window.BV_CAPTCHA?.reset(f.querySelector('#bvAuthCaptcha'));if(f.id==='changePassword')passwordBusy=false;setBusy(f,false);}
   });
   document.addEventListener('click',ev=>{
     if(ev.target.closest('#menuToggle')){$('#sidebar')?.classList.toggle('open');$('#shade')?.classList.toggle('visible');}
@@ -333,6 +345,7 @@ export async function startBoniVerso(db) {
   db.auth.onAuthStateChange((event,session)=>{
     if(event==='PASSWORD_RECOVERY'){recovery=true;}
     if(event==='SIGNED_OUT'){user=null;showAuth();return;}
+    if(event==='USER_UPDATED'&&passwordBusy)return;
     if(event==='SIGNED_IN'||event==='INITIAL_SESSION'||event==='USER_UPDATED'||event==='PASSWORD_RECOVERY'){
       Promise.resolve().then(async()=>{const {data,error}=await db.auth.getUser();if(error||!data.user){showAuth(new URLSearchParams(location.search).has('recuperar')?'reset':'login');return;}user=data.user;if(recovery){showPasswordChange();return;}try{await refresh(entryScreen()||(staffRole?'admin':'home'));}catch(e){showDatabaseError(e);}});
     }
