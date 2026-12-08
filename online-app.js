@@ -1,7 +1,7 @@
 import {essayOverview,performanceOverview,bindEssayFilters} from './bv-student-essays.js';
 /* BoniVerso RSB Educação — modo online autenticado.
    Sem checkout, sem venda simulada, sem chaves secretas. Permissões no Supabase RLS. */
-export async function startBoniVerso(db) {
+export async function startBoniVerso(db, {recoveryLink=false}={}) {
   const $ = (s, root=document) => root.querySelector(s);
   const esc = x => String(x ?? '').replace(/[&<>"']/g, k => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
   const brl = cents => (Number(cents||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -27,7 +27,7 @@ export async function startBoniVerso(db) {
   function showAuth(mode='login',message='') {
     window.BV_CAPTCHA?.dispose();
     user=null;
-    $('#app').innerHTML=`<main class="login-layout"><section class="login-showcase"><div class="login-brand"><img src="icon-192.png" alt="BoniVerso"/><div><h1>Boni<span>Verso</span></h1><p>Uma plataforma RSB Educação</p></div></div><div class="login-hero"><div class="eyebrow" style="color:#D6B16F">SEU UNIVERSO DE CONHECIMENTO</div><h2>Aprender pode transformar o seu futuro.</h2><p>Redação, Língua Portuguesa e literatura com o Prof. Rafa Boni.</p></div><img class="login-teacher" src="rafa-boni-cutout.png" alt="Prof. Rafael Bonifácio"/></section><section class="login-formside"><div class="login-formcard"><div class="eyebrow">INSTITUTO RSB EDUCAÇÃO</div><h2>${mode==='signup'?'Crie sua conta':mode==='reset'?'Recuperar acesso':mode==='reset-sent'?'Confira seu e-mail':'Bem-vindo ao BoniVerso'}</h2><p class="muted" style="margin:8px 0 23px">${mode==='signup'?'Organize seus estudos e acompanhe sua evolução.':mode==='reset'?'Informe seu e-mail e clique em Enviar instruções. Depois, abra sua caixa de entrada e siga o link de recuperação.':mode==='reset-sent'?'A solicitação foi registrada. A recuperação continua no link que chegar ao seu e-mail, não nesta página.':'Entre com seu e-mail e senha para acessar sua plataforma.'}</p>${message?`<div class="callout" role="status">${esc(message)}</div>`:''}${mode==='reset-sent'?'<div class="callout section" role="status">Abra seu e-mail para continuar. Confira também o spam; use apenas o link mais recente.</div>':`<form id="authForm" data-mode="${mode}">${mode==='signup'?formRow('Como devemos chamar você?','name','','text','required maxlength="80"'):''}${formRow('E-mail','email','','email','required autocomplete="email"')}${mode!=='reset'?formRow('Senha','password','','password',mode==='signup'?'required minlength="8" autocomplete="new-password"':'required autocomplete="current-password"'):''}<div id="bvAuthCaptcha" hidden></div><button class="btn btn-block" type="submit">${mode==='signup'?'Criar minha conta':mode==='reset'?'Enviar instruções':'Entrar no aplicativo'}</button></form>`}<div class="auth-links">${mode!=='login'?`<button data-online-action="auth-mode" data-id="login">Já tenho uma conta</button>`:''}${mode!=='signup'&&mode!=='reset-sent'?`<button data-online-action="auth-mode" data-id="signup">Criar conta</button>`:''}${mode!=='reset'?`<button data-online-action="auth-mode" data-id="reset">Esqueci a senha</button>`:''}</div><div class="callout section">Acesso com autenticação Supabase. Compras e assinaturas ainda não estão habilitadas.</div></div></section></main>`;
+    $('#app').innerHTML=`<main class="login-layout"><section class="login-showcase"><div class="login-brand"><img src="icon-192.png" alt="BoniVerso"/><div><h1>Boni<span>Verso</span></h1><p>Uma plataforma RSB Educação</p></div></div><div class="login-hero"><div class="eyebrow" style="color:#D6B16F">SEU UNIVERSO DE CONHECIMENTO</div><h2>Aprender pode transformar o seu futuro.</h2><p>Redação, Língua Portuguesa e literatura com o Prof. Rafa Boni.</p></div><img class="login-teacher" src="rafa-boni-cutout.png" alt="Prof. Rafael Bonifácio"/></section><section class="login-formside"><div class="login-formcard"><div class="eyebrow">INSTITUTO RSB EDUCAÇÃO</div><h2>${mode==='signup'?'Crie sua conta':mode==='reset'?'Recuperar acesso':mode==='reset-sent'?'Confira seu e-mail':'Bem-vindo ao BoniVerso'}</h2><p class="muted" style="margin:8px 0 23px">${mode==='signup'?'Organize seus estudos e acompanhe sua evolução.':mode==='reset'?'Informe seu e-mail e clique em Enviar instruções. Depois, abra sua caixa de entrada e siga o link de recuperação.':mode==='reset-sent'?'A solicitação foi registrada. A recuperação continua no link que chegar ao seu e-mail, não nesta página.':'Entre com seu e-mail e senha para acessar sua plataforma.'}</p>${message?`<div class="callout" role="status">${esc(message)}</div>`:''}${mode==='reset-sent'?'<div class="callout section" role="status">Abra seu e-mail para continuar. Confira também o spam; use apenas o link mais recente.</div>':`<form id="authForm" data-mode="${mode}">${mode==='signup'?formRow('Como devemos chamar você?','name','','text','required maxlength="80"'):''}${formRow('E-mail','email','','email','required autocomplete="email"')}${mode!=='reset'?formRow('Senha','password','','password',mode==='signup'?'required minlength="10" autocomplete="new-password"':'required autocomplete="current-password"'):''}<div id="bvAuthCaptcha" hidden></div><button class="btn btn-block" type="submit">${mode==='signup'?'Criar minha conta':mode==='reset'?'Enviar instruções':'Entrar no aplicativo'}</button></form>`}<div class="auth-links">${mode!=='login'?`<button data-online-action="auth-mode" data-id="login">Já tenho uma conta</button>`:''}${mode!=='signup'&&mode!=='reset-sent'?`<button data-online-action="auth-mode" data-id="signup">Criar conta</button>`:''}${mode!=='reset'?`<button data-online-action="auth-mode" data-id="reset">Esqueci a senha</button>`:''}</div><div class="callout section">Acesso com autenticação Supabase. Compras e assinaturas ainda não estão habilitadas.</div></div></section></main>`;
     window.BV_CAPTCHA?.mount($('#bvAuthCaptcha'));
   }
   async function fetchData(){
@@ -342,19 +342,39 @@ export async function startBoniVerso(db) {
     if(ev.target.closest('#topAvatar')&&user){screen='profile';redraw();}
     if(ev.target.closest('#searchButton')&&user){screen='courses';redraw();}
   });
+  // Subscribe before any asynchronous startup work. Never load academic data
+  // for a recovery callback or for an absent session.
+  let authGeneration=0, recoveryPending=recoveryLink;
   db.auth.onAuthStateChange((event,session)=>{
-    if(event==='PASSWORD_RECOVERY'){recovery=true;}
-    if(event==='SIGNED_OUT'){user=null;showAuth();return;}
-    if(event==='USER_UPDATED'&&passwordBusy)return;
-    if(event==='SIGNED_IN'||event==='INITIAL_SESSION'||event==='USER_UPDATED'||event==='PASSWORD_RECOVERY'){
-      Promise.resolve().then(async()=>{const {data,error}=await db.auth.getUser();if(error||!data.user){showAuth(new URLSearchParams(location.search).has('recuperar')?'reset':'login');return;}user=data.user;if(recovery){showPasswordChange();return;}try{await refresh(entryScreen()||(staffRole?'admin':'home'));}catch(e){showDatabaseError(e);}});
-    }
+    if(event==='TOKEN_REFRESHED'||(event==='USER_UPDATED'&&passwordBusy))return;
+    if(event==='PASSWORD_RECOVERY'){recovery=true;recoveryPending=false;}
+    if(event==='SIGNED_OUT'){authGeneration++;recovery=false;recoveryPending=false;user=null;showAuth();return;}
+    if(!['SIGNED_IN','INITIAL_SESSION','USER_UPDATED','PASSWORD_RECOVERY'].includes(event))return;
+    const generation=++authGeneration;
+    setTimeout(async()=>{
+      if(generation!==authGeneration)return;
+      if(recoveryPending){
+        // Wait for the SDK's validated PASSWORD_RECOVERY event, not merely a URL flag.
+        showAuth('reset','Se o link de recuperação não abrir o formulário, solicite um novo link.');
+        return;
+      }
+      if(!session?.access_token){recovery=false;showAuth(new URLSearchParams(location.search).has('recuperar')?'reset':'login');return;}
+      try{
+        const current=await db.auth.getSession();
+        if(generation!==authGeneration)return;
+        if(current.error||!current.data.session?.access_token){recovery=false;showAuth('login','Sua sessão expirou. Entre novamente.');return;}
+        const {data,error}=await db.auth.getUser();
+        if(generation!==authGeneration)return;
+        if(error||!data.user){recovery=false;showAuth('login','Sua sessão expirou. Entre novamente.');return;}
+        user=data.user;
+        if(recovery){showPasswordChange();return;}
+        await refresh(entryScreen()||(staffRole?'admin':'home'));
+      }catch(e){if(generation!==authGeneration)return;if(e?.code==='42501'&&/permission denied for function bv_my_course_only/i.test(e.message||'')){const s=await db.auth.getSession();if(!s.data.session){showAuth('login','Sua sessão expirou. Entre novamente.');return;}}showDatabaseError(e);}
+    },0);
   });
   function showPasswordChange(){showAuth('login');window.BV_CAPTCHA?.dispose();$('.login-formcard').innerHTML=`<div class="eyebrow">SEGURANÇA DO BONIVERSO</div><h2>Recuperar acesso</h2><p class="muted section">Escolha uma nova senha para sua conta. O link enviado por e-mail concede acesso temporário à redefinição.</p><form id="changePassword">${formRow('Nova senha','password','','password','required minlength="10" maxlength="128" autocomplete="new-password"')}${formRow('Confirmar nova senha','password_confirm','','password','required minlength="10" maxlength="128" autocomplete="new-password"')}<button type="submit" class="btn btn-block">Atualizar minha senha</button></form>`;}
   function showDatabaseError(e){if(e?.code==='BV_ACCOUNT_BLOCKED'||(e?.code==='42501'&&/Cadastro sem acesso/i.test(e.message||''))){$('#app').innerHTML='<div class="db-error"><img src="icon-192.png" alt="BoniVerso"/><h2>Acesso suspenso</h2><p>Seu cadastro está sem acesso ao BoniVerso. Entre em contato com a administração para esclarecimentos.</p><button class="btn" data-online-action="signout">Sair</button></div>';return;}$('#app').innerHTML=`<div class="db-error"><img src="icon-192.png" alt="BoniVerso"/><h2>Conexão realizada, banco ainda não preparado</h2><p>A conta foi autenticada, mas as tabelas/permissões do BoniVerso não estão acessíveis. Execute a migração do projeto EXCLUSIVO BoniVerso e confira as políticas RLS.</p><pre>${esc(errorLabel(e))}</pre><button class="btn" data-online-action="signout">Sair</button></div>`;}
-  const first = await db.auth.getUser();
-  if(first.data?.user){user=first.data.user;if(recovery){showPasswordChange();}else{try{await refresh(entryScreen()||'home');}catch(e){showDatabaseError(e);}}}
-  else showAuth(new URLSearchParams(location.search).has('recuperar')?'reset':'login');
+  // INITIAL_SESSION is the sole startup path; avoids racing PASSWORD_RECOVERY.
 }
 
 const bvLimitedStyle=document.createElement('style');bvLimitedStyle.textContent='.bv-course-only #sideNav > :not([data-online-action="nav"][data-id="courses"]):not([data-online-action="nav"][data-id="profile"]),.bv-course-only #mobileBottom > :not([data-online-action="nav"][data-id="courses"]):not([data-online-action="nav"][data-id="profile"]),.bv-course-only #searchButton,.bv-course-only #notifications{display:none!important}';document.head.append(bvLimitedStyle);
