@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 const domain = "boniverso.com.br";
 const app = "https://euripedesboni.github.io/boniverso-app/";
 const brevo = "https://api.brevo.com/v3/";
+const escapeHtml = (value: string) => value.replace(/[&<>"\']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","\'":"&#39;"}[c] || c));
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const reply = (body: object, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -21,11 +22,16 @@ Deno.serve(async (req) => {
   }
 
   const key = Deno.env.get("BREVO_API_KEY");
-  const domainKey = Deno.env.get("BREVO_DOMAIN_API_KEY")?.trim() || key;
-  const email = Deno.env.get("BREVO_NOTICES_SENDER_EMAIL")?.trim() ||
-    Deno.env.get("BREVO_SENDER_EMAIL")?.trim();
-  const name = Deno.env.get("BREVO_NOTICES_SENDER_NAME")?.trim() ||
-    Deno.env.get("BREVO_SENDER_NAME")?.trim();
+  const domainKey = Deno.env.get("BREVO_DOMAIN_API_KEY")?.trim();
+  const previousSender = Deno.env.get("BREVO_SENDER_EMAIL")?.trim();
+  const { data: savedSender, error: senderError } = await db.rpc("bv_essay_email_verified_sender", { p_domain: domain });
+  if (senderError) return reply({ error: "Configuração do remetente indisponível." }, 503);
+  const email = Deno.env.get("BREVO_NOTICES_SENDER_EMAIL")?.trim() || savedSender?.email || previousSender;
+  const name = "BoniVerso";
+  const verifiedInDashboard = !!email && email.toLowerCase() === savedSender?.email && !!savedSender?.verified_at;
+  // A verified sender need not have an inbox. Replies go to the existing monitored address.
+  const replyTo = verifiedInDashboard && previousSender && previousSender.toLowerCase() !== email.toLowerCase()
+    ? { email: previousSender, name: "BoniVerso" } : undefined;
   if (!key || !email || !name) return reply({ configured: false }, 503);
   const headers = { "api-key": key, Accept: "application/json", "Content-Type": "application/json" };
   const fetchBrevo = (path: string, init?: RequestInit) =>
@@ -34,7 +40,9 @@ Deno.serve(async (req) => {
   try {
     if (request.action === "events") {
       if (!uuid.test(request.notice_id || "")) return reply({ error: "Aviso obrigatório." }, 400);
-      const query = new URLSearchParams({ tags: JSON.stringify(["bv-" + request.notice_id]), days: "1", limit: "100" });
+      const query = new URLSearchParams({ days: "7", limit: "100" });
+      if (typeof request.message_id === "string" && request.message_id.length > 0 && request.message_id.length <= 512) query.set("messageId", request.message_id);
+      else query.set("tags", JSON.stringify(["bv-" + request.notice_id]));
       const response = await fetchBrevo("smtp/statistics/events?" + query);
       if (!response.ok) return reply({ provider_status: response.status }, 502);
       const data = await response.json();
@@ -44,16 +52,20 @@ Deno.serve(async (req) => {
     }
 
     const domainResponse = await fetchBrevo("senders/domains/" + domain, {
-      headers: { ...headers, "api-key": domainKey },
+      headers: { ...headers, "api-key": domainKey || key },
     });
     const configuration = await domainResponse.json().catch(() => ({}));
     const ipDenied = typeof configuration.message === "string" &&
       /unauthori[sz]ed.*\bip\b|\bip\b.*(?:not authori[sz]ed|whitelist|allowlist|not recogni[sz]ed)/i.test(configuration.message);
     const senderMatches = email.toLowerCase().split("@").at(-1) === domain;
+    // The send-only key cannot read Domains. Honor the existing, explicitly verified sender in that case.
+    const useDashboardVerification = !domainKey && domainResponse.status === 403 &&
+      configuration.code === "permission_denied" && verifiedInDashboard;
     const status = {
-      domain, sender_matches_domain: senderMatches, provider_status: domainResponse.status,
-      verified: domainResponse.ok ? configuration.verified === true : null,
-      authenticated: domainResponse.ok ? configuration.authenticated === true : null,
+      domain, sender: email, sender_matches_domain: senderMatches, provider_status: domainResponse.status,
+      verified: domainResponse.ok ? configuration.verified === true : useDashboardVerification ? true : null,
+      authenticated: domainResponse.ok ? configuration.authenticated === true : useDashboardVerification ? true : null,
+      verification_source: domainResponse.ok ? "brevo_api" : useDashboardVerification ? "brevo_dashboard" : null,
       provider_error: domainResponse.ok ? null : ipDenied ? "unauthorized_ip" :
         configuration.code === "permission_denied" ? "domain_read_permission_denied" : "domain_lookup_denied",
       dns: Object.fromEntries(Object.entries(configuration.dns_records || {}).map(
@@ -86,8 +98,10 @@ Deno.serve(async (req) => {
         lines.push("", "Acesse com a sua conta: " + app, "", "BoniVerso · Prof. Rafa Boni");
         const response = await fetchBrevo("smtp/email", {
           method: "POST", body: JSON.stringify({
-            sender: { email, name }, to: [{ email: row.recipient }], subject,
-            textContent: lines.join("\n"), tags: ["boniverso-redacoes", "bv-" + row.notice_id],
+            sender: { email, name }, to: [{ email: row.recipient }], subject, replyTo,
+            textContent: lines.join("\n"),
+            htmlContent: `<html lang="pt-BR"><body style="margin:0;background:#f4f6fa;font-family:Arial,sans-serif;color:#101d38"><div style="max-width:600px;margin:24px auto;background:#fff;border:1px solid #dce2eb;border-radius:12px;padding:28px"><img src="${app}icon-192.png" width="64" height="64" alt="BoniVerso" style="display:block;border-radius:12px;margin-bottom:16px"><h2>${escapeHtml(subject)}</h2>${lines.slice(0,-4).filter(Boolean).map(line=>`<p>${escapeHtml(line)}</p>`).join("")}<p><a href="${app}" style="display:inline-block;background:#101d38;color:white;text-decoration:none;padding:12px 20px;border-radius:8px">Acessar BoniVerso</a></p><p style="color:#57647a;font-size:13px">BoniVerso · Prof. Rafa Boni</p></div></body></html>`,
+            tags: ["boniverso-redacoes", "bv-" + row.notice_id],
           }),
         });
         providerStatus = response.status;
