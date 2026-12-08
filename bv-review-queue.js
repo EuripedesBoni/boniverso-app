@@ -4,3 +4,6 @@ export function pendingReviewQuery(db, countOnly=false){
 }
 export async function pendingReviewCount(db){const result=await pendingReviewQuery(db,true);if(result.error)throw result.error;return result.count||0;}
 export async function pendingReviewRows(db){const rows=[];for(let offset=0;;offset+=100){const r=await pendingReviewQuery(db).order('submitted_at',{ascending:true}).order('id',{ascending:true}).range(offset,offset+99);if(r.error)throw r.error;rows.push(...r.data);if(r.data.length<100)return rows;}}
+
+export async function pendingCorrectionCount(db){const r=await db.from('submissions').select('id,assignments!inner(id)',{count:'exact',head:true}).eq('status','submitted').is('archived_at',null).is('assignments.archived_at',null);if(r.error)throw r.error;return r.count||0;}
+export async function pendingCorrectionRows(db){const rows=[];for(let offset=0;;offset+=100){const r=await db.from('submissions').select('id,user_id,submitted_at,attachment_name,assignments!inner(id,title,course_id,writing_genre,max_points,due_at,courses(title)),ai_review_drafts(origin,review_state,updated_at)').eq('status','submitted').is('archived_at',null).is('assignments.archived_at',null).order('submitted_at',{ascending:true}).order('id',{ascending:true}).range(offset,offset+99);if(r.error)throw r.error;rows.push(...r.data);if(r.data.length<100)return rows;}}
