@@ -1,0 +1,1 @@
+update public.bv_luna_calibrations set essay_sample=replace(essay_sample,chr(92)||'n',chr(10)) where rubric_id='5f597cfb-6362-4e63-96f9-06cee3d6a9f9' and source_kind='synthetic' and strpos(essay_sample,chr(92)||'n')>0 and not exists(select 1 from public.bv_luna_calibration_runs where calibration_id=bv_luna_calibrations.id);
