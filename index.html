@@ -94,11 +94,11 @@ new MutationObserver(drawInfra).observe(document.body,{childList:true,subtree:tr
 let bvContactUser=null,bvContactAsked=null,bvTrashAllowed=false,bvContactSeq=0;
 function drawContactMenu(){
   const nav=document.getElementById('sideNav');if(!nav)return;
-  for(const [id,label,enabled,href] of [['bvContactNav','Meu celular',!!bvContactUser,null],['bvTrashNav','Lixeira',bvTrashAllowed,'./lixeira.html']]){
+  for(const [id,label,enabled,href] of [['bvContactNav','Meu celular',!!bvContactUser,null],['bvTrashNav','Lixeira administrativa',bvTrashAllowed,'./lixeira.html']]){
     let link=document.getElementById(id);if(!enabled){link?.remove();continue}if(link)continue;
     link=document.createElement('a');link.id=id;link.className='nav-link';link.textContent=label;link.href=href||'#meu-celular';
     if(!href)link.addEventListener('click',e=>{e.preventDefault();openContact()});
-    nav.append(link);
+    const adminAnchor=href&&document.getElementById('bvCommunicationNav');if(adminAnchor)adminAnchor.after(link);else nav.append(link);
   }
 }
 async function openContact(){
@@ -123,7 +123,11 @@ async function refreshContact(){
   if(bvContactUser!==uid){document.getElementById('bvContactDialog')?.close();bvContactAsked=null;bvTrashAllowed=false}
   bvContactUser=uid;drawContactMenu();
   if(!uid)return;
-  if(bvContactAsked!==uid){bvContactAsked=uid;openContact()}
+  if(bvContactAsked!==uid){
+    const saved=await db.from('bv_contact_preferences').select('user_id').eq('user_id',uid).maybeSingle();
+    if(seq!==bvContactSeq||bvContactUser!==uid)return;
+    if(!saved.error){bvContactAsked=uid;if(!saved.data)openContact()}
+  }
   const role=await db.rpc('current_staff_role');if(seq!==bvContactSeq)return;bvTrashAllowed=!role.error&&role.data==='admin';drawContactMenu();
 }
 new MutationObserver(drawContactMenu).observe(document.getElementById('sideNav'),{childList:true});
