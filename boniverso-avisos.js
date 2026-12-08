@@ -134,7 +134,7 @@
     const openBtn=event.target.closest('[data-bv-open-notice]');
     if(openBtn){const id=openBtn.dataset.bvOpenNotice;const n=notices.find(x=>x.id===id);if(!n)return;
       try{await markRead(n.id);}catch(e){console.warn('Aviso não marcado:',e);}
-      closePane();if(n.event_type==='luna_review_ready'&&validUuid(n.submission_id)){location.href='./gestao-redacoes.html?redacao='+encodeURIComponent(n.submission_id);return;}if(n.event_type==='message_new'&&validUuid(n.private_message_id)){location.href='./mensagens-turma-v3.html?aviso='+encodeURIComponent(n.id);return;}location.href=n.assignment_id?`./?redacao=${encodeURIComponent(n.assignment_id)}`:'./?pagina=redacoes';return;
+      closePane();if(n.event_type==='luna_review_ready'&&validUuid(n.submission_id)){location.href='./gestao-redacoes.html?modo=revisao&redacao='+encodeURIComponent(n.submission_id);return;}if(n.event_type==='message_new'&&validUuid(n.private_message_id)){location.href='./mensagens-turma-v3.html?aviso='+encodeURIComponent(n.id);return;}location.href=n.assignment_id?`./?redacao=${encodeURIComponent(n.assignment_id)}`:'./?pagina=redacoes';return;
     }
     if(event.target.closest('[data-bv-refresh]')){await loadNotices();renderOverlay();return;}
     if(event.target.closest('[data-bv-refresh-receipts]')){await loadReceipts();return;}
