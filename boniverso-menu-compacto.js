@@ -42,9 +42,9 @@
   const original=[...nav.children].filter(n=>!n.classList.contains('bv-compact-menu')&&(n.tagName==='A'||n.tagName==='BUTTON'));
   const staff=original.some(n=>n.dataset.id==='admin'),student=original.some(n=>n.dataset.id==='home');
   if(document.documentElement.classList.contains('bv-course-only')||(!staff&&!student)){nav.classList.remove('bv-compact-active');nav.querySelector('.bv-compact-menu')?.remove();signature='';pending=null;return}
-  const sig=JSON.stringify(original.map(n=>[n.tagName,n.id,n.dataset.id,n.href||'',n.classList.contains('active'),n.textContent.replace(/\s+/g,' ').trim().replace(/\d+$/,'')]));
+  const sig=JSON.stringify(original.map(n=>[n.tagName,n.id,n.dataset.id,n.href||'',n.classList.contains('active'),n.textContent.replace(/\s+/g,' ').trim(),n.querySelector('.bv-msg-unread-badge')?.hidden]));
   if(nav===lastNav&&sig===signature&&nav.querySelector('.bv-compact-menu'))return;
-  if(lastNav!==nav){lastNav=nav;pending=null;}signature=sig;
+  if(lastNav!==nav){lastNav=nav;pending=null;correctionCount=null;}signature=sig;
   const root=document.createElement('div');root.className='bv-compact-menu';
   const grouped=new Map(groups.map(k=>[k,[]])),seen=new Set();
   for(const n of original){
@@ -54,13 +54,13 @@
    if(r==='gestao-redacoes.html')name='Redações e propostas';
    if(n.id==='bv-notices-nav')name='Notificações';
    if(n.hasAttribute('data-bv-messages-link'))name='Mensagens';
-   const item=makeLink(name,n,n.tagName==='A'&&n.id!=='bvContactNav'?n.href:null);
+   const item=makeLink(name,n,n.tagName==='A'&&n.id!=='bvContactNav'?n.href:null);if(n.hasAttribute('data-bv-messages-link')){const originalBadge=n.querySelector('.bv-msg-unread-badge');if(originalBadge&&!originalBadge.hidden&&Number.parseInt(originalBadge.textContent,10)>0){const badge=document.createElement('span');badge.className='bv-compact-counter';badge.textContent=originalBadge.textContent;item.append(badge);}}
    if(g==='priority')root.append(item);else grouped.get(g)?.push(item);
   }
   if(staff){
    const item=makeLink('Validações pendentes',null,'./redacoes-validacao.html?estado=validacao',true);item.dataset.bvReviewLink='1';const ico=document.createElement('span');ico.textContent='✓';ico.setAttribute('aria-hidden','true');item.prepend(ico);
    const count=document.createElement('span');count.className='bv-compact-counter';count.dataset.bvReviewCount='1';count.textContent=pending===null?'…':String(pending);item.append(count);
-   const first=root.firstElementChild;if(first)first.after(item);else root.prepend(item);
+   const first=root.firstElementChild;const queue=makeLink('Fila de correções',null,'./redacoes-validacao.html',true);const pen=document.createElement('span');pen.textContent='✎';pen.setAttribute('aria-hidden','true');queue.prepend(pen);const qc=document.createElement('span');qc.className='bv-compact-counter';qc.dataset.bvCorrectionCount='1';qc.textContent=correctionCount===null?'…':String(correctionCount);qc.hidden=correctionCount===0;queue.append(qc);if(first)first.after(queue,item);else root.prepend(queue,item);
    if(!seen.has('route:gestao-redacoes.html'))root.append(makeLink('Redações e propostas',null,'./gestao-redacoes.html'));
    grouped.get(groups[4]).unshift(makeLink('Validação pedagógica da Luna',null,'./luna-validacao-pedagogica.html'));
   }
