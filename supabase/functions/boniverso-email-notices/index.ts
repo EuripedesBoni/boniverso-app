@@ -21,8 +21,11 @@ Deno.serve(async (req) => {
   }
 
   const key = Deno.env.get("BREVO_API_KEY");
-  const email = Deno.env.get("BREVO_SENDER_EMAIL")?.trim();
-  const name = Deno.env.get("BREVO_SENDER_NAME")?.trim();
+  const domainKey = Deno.env.get("BREVO_DOMAIN_API_KEY")?.trim() || key;
+  const email = Deno.env.get("BREVO_NOTICES_SENDER_EMAIL")?.trim() ||
+    Deno.env.get("BREVO_SENDER_EMAIL")?.trim();
+  const name = Deno.env.get("BREVO_NOTICES_SENDER_NAME")?.trim() ||
+    Deno.env.get("BREVO_SENDER_NAME")?.trim();
   if (!key || !email || !name) return reply({ configured: false }, 503);
   const headers = { "api-key": key, Accept: "application/json", "Content-Type": "application/json" };
   const fetchBrevo = (path: string, init?: RequestInit) =>
@@ -40,7 +43,9 @@ Deno.serve(async (req) => {
       return reply({ provider_status: response.status, events: counts });
     }
 
-    const domainResponse = await fetchBrevo("senders/domains/" + domain);
+    const domainResponse = await fetchBrevo("senders/domains/" + domain, {
+      headers: { ...headers, "api-key": domainKey },
+    });
     const configuration = await domainResponse.json().catch(() => ({}));
     const ipDenied = typeof configuration.message === "string" &&
       /unauthori[sz]ed.*\bip\b|\bip\b.*(?:not authori[sz]ed|whitelist|allowlist|not recogni[sz]ed)/i.test(configuration.message);
@@ -49,7 +54,8 @@ Deno.serve(async (req) => {
       domain, sender_matches_domain: senderMatches, provider_status: domainResponse.status,
       verified: domainResponse.ok ? configuration.verified === true : null,
       authenticated: domainResponse.ok ? configuration.authenticated === true : null,
-      provider_error: domainResponse.ok ? null : ipDenied ? "unauthorized_ip" : "domain_lookup_denied",
+      provider_error: domainResponse.ok ? null : ipDenied ? "unauthorized_ip" :
+        configuration.code === "permission_denied" ? "domain_read_permission_denied" : "domain_lookup_denied",
       dns: Object.fromEntries(Object.entries(configuration.dns_records || {}).map(
         ([record, value]) => [record, (value as { status?: boolean })?.status === true])),
     };
