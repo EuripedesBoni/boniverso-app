@@ -1,6 +1,7 @@
 /* BoniVerso RSB Educação — conexão pública Supabase.
    A chave publicável não é secreta; nunca adicione service_role ou sb_secret_. */
 window.BONIVERSO_CONFIG = Object.freeze({
+  requireCurrentPasswordEnabled: true,
   turnstileSiteKey: '0x4AAAAAAGfGJEnuRe2SUuhr',
   turnstileEnabled: true, // Widget visível em todos os formulários.
   turnstileRequired: false, // A exigência efetiva depende do Supabase Auth.
