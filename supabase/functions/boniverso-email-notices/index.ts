@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 
 const domain = "boniverso.com.br";
-const app = "https://euripedesboni.github.io/boniverso-app/";
+const app = "https://app.boniverso.com.br/";
 const brevo = "https://api.brevo.com/v3/";
 const escapeHtml = (value: string) => value.replace(/[&<>"\']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","\'":"&#39;"}[c] || c));
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -29,8 +29,8 @@ Deno.serve(async (req) => {
   const email = Deno.env.get("BREVO_NOTICES_SENDER_EMAIL")?.trim() || savedSender?.email || previousSender;
   const name = "BoniVerso";
   const verifiedInDashboard = !!email && email.toLowerCase() === savedSender?.email && !!savedSender?.verified_at;
-  // A verified sender need not have an inbox. Replies go to the existing monitored address.
-  const replyTo = verifiedInDashboard && previousSender && previousSender.toLowerCase() !== email.toLowerCase()
+  // Do not disclose personal mailboxes in institutional notices.
+  const replyTo = verifiedInDashboard && previousSender && previousSender.toLowerCase().endsWith("@"+domain) && previousSender.toLowerCase() !== email.toLowerCase()
     ? { email: previousSender, name: "BoniVerso" } : undefined;
   if (!key || !email || !name) return reply({ configured: false }, 503);
   const headers = { "api-key": key, Accept: "application/json", "Content-Type": "application/json" };
