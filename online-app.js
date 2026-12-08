@@ -201,7 +201,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
         await refresh('profile');toast('Foto removida do perfil.');return;
       }
       if(act==='edit-contact'){window.dispatchEvent(new Event('bv-open-contact'));return;}
-      if(act==='send-password-recovery'){if(!user?.email)throw Error('E-mail não encontrado.');if(button.disabled)return;const host=$('#bvProfileCaptcha');button.disabled=true;try{const {error}=await db.auth.resetPasswordForEmail(user.email,{redirectTo:location.origin+location.pathname,...captchaOptions(host)});if(error)throw error;toast('Se o e-mail estiver habilitado, enviaremos um link para recuperar sua senha. Confira também o spam.');}finally{window.BV_CAPTCHA?.reset(host);button.disabled=false;}return;}
+      if(act==='send-password-recovery'){if(!user?.email)throw Error('E-mail não encontrado.');if(button.disabled)return;const host=$('#bvProfileCaptcha');button.disabled=true;try{const {error}=await db.auth.resetPasswordForEmail(user.email,{redirectTo:new URL('./redefinir-senha.html',location.href).href,...captchaOptions(host)});if(error)throw error;toast('Se o e-mail estiver habilitado, enviaremos um link para recuperar sua senha. Confira também o spam.');}finally{window.BV_CAPTCHA?.reset(host);button.disabled=false;}return;}
       if(act==='course-title'){const target=[...document.querySelectorAll('#view button[data-online-action="course"]')].find(b=>b.dataset.id===id);if(target)target.click();else await openCourse(id);return;}
       if(act==='course')return openCourse(id);
       if(act==='publish-assignment'&&staffRole){const a=assignments.find(x=>x.id===id);if(!a)return;const {error}=await db.from('assignments').update({published:!a.published}).eq('id',id);if(error)throw error;await refresh();return;}
@@ -251,7 +251,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
         case 'authForm':{
           const mode=f.dataset.mode;recoveryPending=false;const captcha=captchaOptions(f.querySelector('#bvAuthCaptcha'));
           if(mode==='signup'){result=await db.auth.signUp({email:d.email,password:d.password,options:{emailRedirectTo:new URL('./confirmar-email.html',location.href).href,data:{display_name:d.name},...captcha}});if(result.error)throw result.error;showAuth('login','Cadastro recebido! Confirme seu e-mail se a confirmação estiver habilitada.');return;}
-          if(mode==='reset'){result=await db.auth.resetPasswordForEmail(String(d.email).trim(),{redirectTo:location.origin+location.pathname,...captcha});if(result.error)throw result.error;if(new URLSearchParams(location.search).has('recuperar'))history.replaceState(null,'',location.pathname);showAuth('reset-sent','Se existir uma conta com esse e-mail, você receberá um link para definir uma nova senha. Confira também a pasta de spam.');return;}
+          if(mode==='reset'){result=await db.auth.resetPasswordForEmail(String(d.email).trim(),{redirectTo:new URL('./redefinir-senha.html',location.href).href,...captcha});if(result.error)throw result.error;if(new URLSearchParams(location.search).has('recuperar'))history.replaceState(null,'',location.pathname);showAuth('reset-sent','Se existir uma conta com esse e-mail, você receberá um link para definir uma nova senha. Confira também a pasta de spam.');return;}
           result=await db.auth.signInWithPassword({email:d.email,password:d.password,options:captcha});if(result.error)throw result.error;return;}
         case 'changePassword':{
           const password=String(d.password||''), confirmPassword=String(d.password_confirm||'');
