@@ -24,5 +24,5 @@ export async function buildEssayPdfs(r,original){
  if(!original&&r.body){heading('Redação original — texto digitado');text(r.body);}
  report.setTitle('BoniVerso — Relatório de correção');report.setAuthor('BoniVerso');const reportBytes=await report.save();
  if(!original)return {report:reportBytes,combined:reportBytes};
- const combined=await PDFDocument.create();const source=await PDFDocument.load(original);for(const pg of await combined.copyPages(source,source.getPageIndices()))combined.addPage(pg);for(const pg of await combined.copyPages(report,report.getPageIndices()))combined.addPage(pg);combined.setTitle('BoniVerso — Redação e devolutiva');combined.setAuthor('BoniVerso');return {report:reportBytes,combined:await combined.save()};
+ try{const combined=await PDFDocument.create();const source=await PDFDocument.load(original);for(const pg of await combined.copyPages(source,source.getPageIndices()))combined.addPage(pg);for(const pg of await combined.copyPages(report,report.getPageIndices()))combined.addPage(pg);combined.setTitle('BoniVerso — Redação e devolutiva');combined.setAuthor('BoniVerso');return {report:reportBytes,combined:await combined.save()};}catch{return {report:reportBytes,combined:null};}
 }
