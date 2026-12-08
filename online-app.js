@@ -249,7 +249,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
       let result;
       switch(f.id){
         case 'authForm':{
-          const mode=f.dataset.mode;const captcha=captchaOptions(f.querySelector('#bvAuthCaptcha'));
+          const mode=f.dataset.mode;recoveryPending=false;const captcha=captchaOptions(f.querySelector('#bvAuthCaptcha'));
           if(mode==='signup'){result=await db.auth.signUp({email:d.email,password:d.password,options:{emailRedirectTo:new URL('./confirmar-email.html',location.href).href,data:{display_name:d.name},...captcha}});if(result.error)throw result.error;showAuth('login','Cadastro recebido! Confirme seu e-mail se a confirmação estiver habilitada.');return;}
           if(mode==='reset'){result=await db.auth.resetPasswordForEmail(String(d.email).trim(),{redirectTo:location.origin+location.pathname,...captcha});if(result.error)throw result.error;if(new URLSearchParams(location.search).has('recuperar'))history.replaceState(null,'',location.pathname);showAuth('reset-sent','Se existir uma conta com esse e-mail, você receberá um link para definir uma nova senha. Confira também a pasta de spam.');return;}
           result=await db.auth.signInWithPassword({email:d.email,password:d.password,options:captcha});if(result.error)throw result.error;return;}
@@ -265,7 +265,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
           passwordBusy=true;
           const {error}=await db.auth.updateUser(isRecovery?{password}:{password,current_password:current});
           if(error){if(error.code==='current_password_mismatch'||error.code==='current_password_required')throw Error('Senha atual incorreta. Nenhuma alteração foi realizada.');throw error;}
-          recovery=false;
+          recovery=false;recoveryPending=false;
           const signedOut=await db.auth.signOut({scope:'local'});
           if(signedOut.error)throw signedOut.error;
           showAuth('login','Senha atualizada. Entre novamente com sua nova senha.');
