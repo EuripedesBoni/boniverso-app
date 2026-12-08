@@ -73,7 +73,7 @@ Deno.serve(async (req: Request) => {
   const hasKey = Boolean(Deno.env.get("OPENAI_API_KEY"));
   const isEnabled = Deno.env.get("BONIVERSO_AI_ENABLED") === "true";
   if (request.action === "status")
-    return safeJson({model:MODEL,enabled:isEnabled && hasKey,configured:hasKey,daily_limit:MAX_DAILY_REQUESTS,aparecida_profile:APARECIDA_PROFILE,teacher_approval_required:true});
+    return safeJson({model:MODEL,enabled:isEnabled && hasKey,configured:hasKey,daily_limit:MAX_DAILY_REQUESTS,aparecida_profile:APARECIDA_PROFILE,teacher_approval_required:true,pdf_preapproval_required:false});
   if (request.action !== "generate") return safeJson({error:"Ação desconhecida."},400);
   if (!isEnabled || !hasKey) return safeJson({error:"BoniVerso AI ainda está desativado. Configure a chave e o limite de gastos primeiro."},503);
   let submissionId = request.submission_id || "";
@@ -100,7 +100,7 @@ Deno.serve(async (req: Request) => {
 
   const {data:genreAssignment,error:genreError} = await db.from("assignments")
     .select("title,instructions,writing_genre,custom_genre_name,genre_guidance_pdf_path,proposal_theme,collection_pdf_path,course_id,published,archived_at").eq("id",submission.assignment_id).single();
-  if (genreError || !genreAssignment || genreAssignment.archived_at || (internal && !genreAssignment.published)) return safeJson({error:"Não foi possível identificar a proposta e o gênero."},422);
+  if (genreError || !genreAssignment || genreAssignment.archived_at || !genreAssignment.published) return safeJson({error:"Não foi possível identificar a proposta e o gênero."},422);
   const genre=genreAssignment.writing_genre;
   if(genre==="outro"&&(!genreAssignment.custom_genre_name||!genreAssignment.genre_guidance_pdf_path))
     return safeJson({error:"Este gênero requer nome e PDF de orientações cadastrado pelo professor antes da pré-correção."},422);
@@ -113,12 +113,8 @@ Deno.serve(async (req: Request) => {
     outro:["C1 adequação da linguagem","C2 atendimento ao tema e proposta","C3 desenvolvimento fundamentado","C4 coerência e coesão","C5 atendimento às convenções do gênero indicado"]
   };
   if (!rubrics[genre]) return safeJson({error:"Gênero desconhecido. Revise a proposta."},422);
-  if (submission.attachment_path) {
-    const {data:approval,error:approvalErr}=await admin.from("boniverso_essay_pdf_approvals")
-      .select("authorized_at,authorized_by").eq("submission_id",submissionId).maybeSingle();
-    if(approvalErr||!approval?.authorized_at||!approval.authorized_by)
-      return safeJson({error:"O professor deve abrir e autorizar o PDF antes de solicitar a IA."},403);
-  }
+  // Entregas PDF entram na fila automática; a nota continua privada.
+  // O caminho, tamanho e assinatura do arquivo são verificados antes de enviar à IA.
   const today = new Date();
   today.setUTCHours(0,0,0,0);
   const {count, error:countError} = await admin.from("ai_generation_attempts")
