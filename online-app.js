@@ -148,18 +148,16 @@ export async function startBoniVerso(db) {
   async function openSubmittedPdf(id){
     const s=submissions.find(x=>x.id===id);if(!s?.attachment_path)return;
     if(!staffRole && s.user_id!==user.id)return toast('Acesso negado ao anexo.');
-    const {data,error}=await db.storage.from('boniverso-essays').createSignedUrl(s.attachment_path,60);
-    if(error||!data?.signedUrl)throw error||new Error('PDF indisponível.');
-    const link=document.createElement('a');link.href=data.signedUrl;link.target='_blank';link.rel='noopener noreferrer';document.body.appendChild(link);link.click();link.remove();
+    location.href='./redacao-devolutiva.html?redacao='+encodeURIComponent(id);
   }
   async function openLesson(id){const l=lessons.find(x=>x.id===id);if(!l)return;const course=courses.find(c=>c.id===l.course_id);if(!course||!hasAccess(course))return toast('Seu plano não libera esta aula.');const link=course.is_free&&/^https:\/\/(www\.)?(youtube\.com|youtu\.be|vimeo\.com)\//i.test(l.video_reference||'')?`<a class="btn btn-outline" href="${esc(l.video_reference)}" rel="noopener noreferrer" target="_blank">Assistir à videoaula pública</a>`:'<div class="callout gold">Videoaulas protegidas serão integradas em uma etapa posterior.</div>';modal(`<h2>${esc(l.title)}</h2><p class="muted">${esc(l.description||'')}</p><div class="section">${link}</div><div class="section">${action(progress.some(x=>x.lesson_id===id)?'Marcar como não concluída':'Marcar como concluída','complete-lesson',id)}</div>`);}
   async function openAssignment(id){
     const a=assignments.find(x=>x.id===id);if(!a)return;
     const mine=submissions.find(s=>s.user_id===user.id&&s.assignment_id===id);
     const deadline=a.due_at&&new Date(a.due_at)<new Date();
-    const already=mine?`<div class="panel section"><strong>${mine.status==='graded'?'Corrigida':'Enviada com sucesso'}</strong>
-      ${mine.attachment_path?`<p>📄 PDF enviado: ${esc(mine.attachment_name||'redacao.pdf')}</p>${action('Abrir meu PDF','view-essay-pdf',mine.id,'btn-sm btn-outline')}`:`<p style="white-space:pre-wrap">${esc(mine.body)}</p>`}
-      ${mine.status==='graded'?`<p><b>Nota ${Number(mine.score).toLocaleString('pt-BR',{maximumFractionDigits:2})} / ${a.max_points}</b> · ${esc(mine.feedback||'')}</p>`:''}</div>`:'';
+    const already=mine?`<div class="panel section" style="overflow-wrap:anywhere"><strong>${mine.status==='graded'?'Redação corrigida':'Enviada com sucesso'}</strong>
+      ${mine.attachment_path?`<p class="muted">PDF enviado: ${esc(mine.attachment_name||'redacao.pdf')}</p>`:`<details><summary>Ver texto enviado</summary><p style="white-space:pre-wrap">${esc(mine.body)}</p></details>`}
+      ${mine.status==='graded'?`<p style="font-size:1.35em;margin:12px 0"><b>Nota ${Number(mine.score).toLocaleString('pt-BR',{maximumFractionDigits:2})} / ${a.max_points}</b></p><p class="muted">Devolutiva pedagógica publicada pelo professor. Consulte os comentários por competência e baixe os arquivos.</p><a class="btn" href="./redacao-devolutiva.html?redacao=${esc(mine.id)}">Ver correção e baixar PDF</a>`:mine.attachment_path?`<a class="btn btn-outline" href="./redacao-devolutiva.html?redacao=${esc(mine.id)}">Baixar meu PDF</a>`:''}</div>`:''; 
     const send=`<form id="sendEssay" data-assignment="${esc(id)}">
       <fieldset class="essay-mode-choices" style="border:1px solid #DDE6F4;border-radius:12px;padding:15px;margin:14px 0">
         <legend style="font-weight:700;padding:0 5px">Como deseja enviar a redação?</legend>
