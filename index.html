@@ -58,7 +58,7 @@
   <div class="toast-region" id="toasts" aria-live="polite"></div>
   <dialog id="dialog" class="dialog"><div id="dialogContents"></div></dialog>
   <script src="config.js?v=20261204-2"></script><script src="boniverso-captcha-v30.js?v=301"></script>
-  <script type="module" src="bootstrap.js?v=20261208-performance"></script>
+  <script type="module" src="bootstrap.js?v=20261208-profile"></script>
   <script defer src="ai-link.js?v=20261208-luna"></script>
   <script defer src="turmas-link.js"></script>
   <script defer src="turmas-home.js"></script>
@@ -116,8 +116,9 @@ async function openContact(){
   if(!dialog.open||bvContactUser!==uid)return;
   if(error){status.textContent='Não foi possível consultar seu cadastro. Tente novamente pelo menu Meu celular.';return}
   mobile.value=data?.mobile||'';opt.checked=data?.whatsapp_opt_in===true;status.textContent='';save.disabled=false;
-  dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();if(uid!==bvContactUser)return;let number=mobile.value.trim().replace(/[\s().-]/g,'');if(/^\d{10,11}$/.test(number))number='+55'+number;if(/^55\d{10,11}$/.test(number))number='+'+number;if(!/^\+[1-9]\d{7,14}$/.test(number)){status.textContent='Informe um número internacional válido, por exemplo +55 seguido de DDD e celular.';return}if(number.startsWith('+55')&&!/^\+55[1-9]\d9\d{8}$/.test(number)){status.textContent='No Brasil, informe DDD e os nove dígitos do celular.';return}save.disabled=true;status.textContent='Salvando…';const result=await db.from('bv_contact_preferences').upsert({user_id:uid,mobile:number,whatsapp_opt_in:opt.checked,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(result.error){status.textContent='Não foi possível salvar. Tente novamente.';save.disabled=false;return}dialog.close()};
+  dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();if(uid!==bvContactUser)return;let number=mobile.value.trim().replace(/[\s().-]/g,'');if(/^\d{10,11}$/.test(number))number='+55'+number;if(/^55\d{10,11}$/.test(number))number='+'+number;if(!/^\+[1-9]\d{7,14}$/.test(number)){status.textContent='Informe um número internacional válido, por exemplo +55 seguido de DDD e celular.';return}if(number.startsWith('+55')&&!/^\+55[1-9]\d9\d{8}$/.test(number)){status.textContent='No Brasil, informe DDD e os nove dígitos do celular.';return}save.disabled=true;status.textContent='Salvando…';const result=await db.from('bv_contact_preferences').upsert({user_id:uid,mobile:number,whatsapp_opt_in:opt.checked,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(result.error){status.textContent='Não foi possível salvar. Tente novamente.';save.disabled=false;return}window.dispatchEvent(new CustomEvent('bv-contact-updated',{detail:{user_id:uid,mobile:number}}));dialog.close()};
 }
+window.addEventListener('bv-open-contact',()=>openContact());
 async function refreshContact(){
   const seq=++bvContactSeq;const {data,error}=await db.auth.getUser();if(seq!==bvContactSeq)return;
   const uid=error?null:data.user?.id||null;
