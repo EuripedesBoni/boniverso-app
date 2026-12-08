@@ -20,7 +20,7 @@
  const route=a=>{try{const u=new URL(a.href,location.href);return u.pathname.split('/').pop()+(u.hash||'')}catch{return ''}};
  function classify(node,staff){
   const k=node.dataset.id,r=route(node),id=node.id;
-  if(k==='home'||k==='admin')return 'priority';
+  if(k==='home'||k==='admin'||(!staff&&['courses','essays'].includes(k)))return 'priority';
   if(k==='corrections'&&staff)return 'skip';
   if(k==='essays'&&staff)return 'skip';
   if(r==='gestao-redacoes.html'&&staff)return 'priority';
@@ -53,7 +53,7 @@
    let name=labels[k]||n.textContent.replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s+/g,' ').trim();
    if(r==='gestao-redacoes.html')name='Redações e propostas';
    if(n.id==='bv-notices-nav')name='Notificações';
-   const item=makeLink(name,n,n.tagName==='A'?n.href:null);
+   const item=makeLink(name,n,n.tagName==='A'&&n.id!=='bvContactNav'?n.href:null);
    if(g==='priority')root.append(item);else grouped.get(g)?.push(item);
   }
   if(staff){
