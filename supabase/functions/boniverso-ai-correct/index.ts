@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 
-import { criteria, model as MODEL, parseReview, rafaBoniGuidance, reviewFormat as format } from "./rafa-boni.ts";
+import { criteria, model as MODEL, parseReview, rafaBoniGuidance, reviewFormat as format } from "../_shared/rafa-boni.ts";
 
 const ORIGIN = "https://euripedesboni.github.io";
 const MAX_DAILY_REQUESTS = 40;
