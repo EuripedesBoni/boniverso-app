@@ -17,9 +17,28 @@
   <link rel="stylesheet" href="boniverso-busca.css" />
   <link rel="stylesheet" href="boniverso-mobile-v162.css" />
   <link rel="stylesheet" href="./boniverso-editor-painel-v1.css?v=1" />
+  <style id="bvBootStyle">
+    #app[data-bv-boot-pending]{display:none!important}
+    #bvStartup{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:#101D38;color:#f5f6fa;padding:24px;font-family:system-ui,-apple-system,sans-serif;text-align:center}
+    #bvStartup[hidden]{display:none!important}
+    #bvStartup .bv-start-inner{max-width:340px;width:100%}
+    #bvStartup img{display:block;width:88px;height:88px;border-radius:20px;margin:0 auto 18px}
+    #bvStartup h1{font-size:32px;font-weight:750;letter-spacing:-.6px;color:white;margin:0 0 4px}
+    #bvStartup h1 span{color:#D6B16F}
+    #bvStartup .bv-start-brand{font-size:13px;color:#c4d1e5;margin:0 0 30px}
+    #bvStartup .bv-start-spinner{width:32px;height:32px;margin:0 auto 18px;border:3px solid #ffffff24;border-top-color:#D6B16F;border-radius:50%;animation:bv-start-spin .85s linear infinite}
+    #bvStartup .bv-start-spinner[hidden],#bvStartup button[hidden]{display:none!important}
+    #bvStartup p{line-height:1.5;font-size:14px;color:#e0e7f2}
+    #bvStartup button{display:inline-block;margin:12px 0 0;padding:12px 20px;border:0;border-radius:10px;background:#D6B16F;color:#101D38;font:inherit;font-weight:700;cursor:pointer}
+    @keyframes bv-start-spin{to{transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){#bvStartup .bv-start-spinner{animation:none}}
+  </style>
 </head>
 <body>
-  <div id="app">
+  <section id="bvStartup" aria-label="Inicialização do BoniVerso">
+    <div class="bv-start-inner"><img src="./icon-192.png" alt="BoniVerso" width="88" height="88"><h1>Boni<span>Verso</span></h1><p class="bv-start-brand">RSB Educação</p><div class="bv-start-spinner" id="bvStartupSpinner" aria-hidden="true"></div><p id="bvStartupStatus" role="status" aria-live="polite">Verificando sua sessão…</p><button id="bvStartupRetry" type="button" hidden> Tentar novamente </button></div>
+  </section>
+  <div id="app" data-bv-boot-pending inert aria-hidden="true">
     <aside class="sidebar" id="sidebar">
       <div class="brand" role="banner">
         <img src="icon-192.png" class="brand-icon" alt="Ícone BoniVerso" />
@@ -57,8 +76,12 @@
   </div>
   <div class="toast-region" id="toasts" aria-live="polite"></div>
   <dialog id="dialog" class="dialog"><div id="dialogContents"></div></dialog>
+  <script>
+  (()=>{const app=document.getElementById('app'),splash=document.getElementById('bvStartup'),status=document.getElementById('bvStartupStatus'),spinner=document.getElementById('bvStartupSpinner'),retry=document.getElementById('bvStartupRetry');let ready=false;const fail=msg=>{if(ready)return;status.textContent=msg;spinner.hidden=true;retry.hidden=false};const timer=setTimeout(()=>fail('A conexão está demorando. Confira sua internet ou tente novamente.'),25000);retry.addEventListener('click',()=>location.reload());window.BV_BOOT=Object.freeze({fail,reveal(){if(ready)return;ready=true;clearTimeout(timer);app.removeAttribute('data-bv-boot-pending');app.removeAttribute('inert');app.removeAttribute('aria-hidden');splash.hidden=true;}});})();
+  </script>
+  <noscript><style>#bvStartupSpinner{display:none!important}</style><p style="position:fixed;z-index:2147483001;bottom:20px;left:12px;right:12px;text-align:center;color:white">Ative o JavaScript para acessar o BoniVerso.</p></noscript>
   <script src="config.js?v=20261208-current-password"></script><script src="boniverso-captcha-v30.js?v=301"></script>
-  <script type="module" src="bootstrap.js?v=20261208-reset-page"></script>
+  <script type="module" src="bootstrap.js?v=20261208-secure-start"></script>
   <script defer src="ai-link.js?v=20261208-luna"></script>
   <script defer src="turmas-link.js"></script>
   <script defer src="turmas-home.js"></script>
