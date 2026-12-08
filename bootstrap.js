@@ -18,7 +18,7 @@ if (!ready) {
     // Compartilhar somente o cliente autenticado (sem service_role) com os módulos da interface.
     window.BONIVERSO_DB = sb;
     window.dispatchEvent(new Event('boniverso-db-ready'));
-    const online = await import('./online-app.js?v=20261208-report');
+    const online = await import('./online-app.js?v=20261208-performance');
     await online.startBoniVerso(sb);
   } catch (err) {
     document.getElementById('view').innerHTML = '<div class="panel"><h2>Não foi possível iniciar a conexão segura</h2><p>Verifique a internet, a URL e a chave pública do projeto Supabase. Nenhum dado foi enviado.</p></div>';
