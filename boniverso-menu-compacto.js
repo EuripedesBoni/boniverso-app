@@ -3,7 +3,7 @@
 (()=>{
  const labels={admin:'Painel inicial',home:'Início',editor:'Cursos e aulas',courses:'Cursos',planner:'Planejamento',essays:'Redações',performance:'Desempenho',plans:'Assinaturas',profile:'Meu perfil',roadmap:'Etapas do projeto'};
  const groups=['Ensino e conteúdos','Comunicação','Minha conta','Administração','Mais ferramentas'];
- let scheduled=false,signature='',lastNav=null,openGroups=new Set(),pending=null,pendingBusy=false;
+ let scheduled=false,signature='',lastNav=null,openGroups=new Set(),pending=null,correctionCount=null,pendingBusy=false;
  const style=document.createElement('style');style.textContent=`
  #sideNav.bv-compact-active > :not(.bv-compact-menu){display:none!important}
  #sideNav .bv-compact-menu{display:flex;flex-direction:column;gap:4px;width:100%;min-width:0}
@@ -36,7 +36,7 @@
   if(source?.classList.contains('active'))n.setAttribute('aria-current','page');return n;
  }
  function setCounter(){for(const e of document.querySelectorAll('[data-bv-review-count]')){const value=pending===null?'…':String(pending);if(e.textContent!==value)e.textContent=value;}}
- async function refreshCount(){if(pendingBusy||document.hidden||!document.querySelector('#sideNav.bv-compact-active .bv-compact-priority[data-bv-review-link]'))return;const db=window.BONIVERSO_DB;if(!db)return;pendingBusy=true;try{const {pendingReviewCount}=await import('./bv-review-queue.js');const role=await db.rpc('current_staff_role');if(role.error||!['teacher','admin'].includes(role.data)){pending=null;setCounter();return}pending=await pendingReviewCount(db);setCounter()}catch{pending=null;setCounter()}finally{pendingBusy=false}}
+ async function refreshCount(){if(pendingBusy||document.hidden||!document.querySelector('#sideNav.bv-compact-active .bv-compact-priority[data-bv-review-link]'))return;const db=window.BONIVERSO_DB;if(!db)return;pendingBusy=true;try{const {pendingReviewCount,pendingCorrectionCount}=await import('./bv-review-queue.js?v=20261208-priority');const role=await db.rpc('current_staff_role');if(role.error||!['teacher','admin'].includes(role.data)){pending=null;setCounter();return}[pending,correctionCount]=await Promise.all([pendingReviewCount(db),pendingCorrectionCount(db)]);setCounter();for(const e of document.querySelectorAll('[data-bv-correction-count]')){e.textContent=String(correctionCount);e.hidden=correctionCount===0;}}catch{pending=null;setCounter()}finally{pendingBusy=false}}
  function render(){
   const nav=document.getElementById('sideNav');if(!nav)return;
   const original=[...nav.children].filter(n=>!n.classList.contains('bv-compact-menu')&&(n.tagName==='A'||n.tagName==='BUTTON'));
@@ -53,11 +53,12 @@
    let name=labels[k]||n.textContent.replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s+/g,' ').trim();
    if(r==='gestao-redacoes.html')name='Redações e propostas';
    if(n.id==='bv-notices-nav')name='Notificações';
+   if(n.hasAttribute('data-bv-messages-link'))name='Mensagens';
    const item=makeLink(name,n,n.tagName==='A'&&n.id!=='bvContactNav'?n.href:null);
    if(g==='priority')root.append(item);else grouped.get(g)?.push(item);
   }
   if(staff){
-   const item=makeLink('Validações pendentes',null,'./redacoes-validacao.html',true);item.dataset.bvReviewLink='1';
+   const item=makeLink('Validações pendentes',null,'./redacoes-validacao.html?estado=validacao',true);item.dataset.bvReviewLink='1';const ico=document.createElement('span');ico.textContent='✓';ico.setAttribute('aria-hidden','true');item.prepend(ico);
    const count=document.createElement('span');count.className='bv-compact-counter';count.dataset.bvReviewCount='1';count.textContent=pending===null?'…':String(pending);item.append(count);
    const first=root.firstElementChild;if(first)first.after(item);else root.prepend(item);
    if(!seen.has('route:gestao-redacoes.html'))root.append(makeLink('Redações e propostas',null,'./gestao-redacoes.html'));
