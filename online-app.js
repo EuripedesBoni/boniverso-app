@@ -167,8 +167,8 @@ export async function startBoniVerso(db) {
         <label style="display:inline-flex;gap:8px;align-items:center"><input type="radio" name="essay_mode" value="pdf"/> Anexar PDF</label>
       </fieldset>
       <div class="essay-entry-text form-field"><label for="essayBody">Sua redação</label><textarea id="essayBody" name="body" required minlength="100" maxlength="20000" rows="12" placeholder="Digite sua redação aqui..."></textarea></div>
-      <div class="essay-entry-pdf form-field" hidden style="display:none"><label for="essayPdf">Escolha um PDF com sua redação</label><input id="essayPdf" name="essay_pdf" type="file" accept=".pdf,application/pdf"/><small>PDF de até 5 MB. Você não precisa digitar ou copiar o texto do arquivo. Evite incluir dados pessoais; a IA analisará o documento quando o professor solicitar.</small></div>
-      <button class="btn" type="submit">Enviar redação</button>
+      <div class="essay-entry-pdf form-field" hidden style="display:none"><label for="essayPdf">Escolha um PDF com sua redação</label><input id="essayPdf" name="essay_pdf" type="file" accept=".pdf,application/pdf"/><small>PDF de até 5 MB. Evite incluir dados pessoais. A Luna fará a pré-correção automática, sujeita à revisão do professor.</small><p id="essayPdfInfo" aria-live="polite" class="muted">Selecione um PDF para pré-visualizar.</p><a id="essayPdfPreview" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer" hidden style="display:none">Pré-visualizar PDF selecionado</a><small>Confira todas as páginas antes de enviar. Para trocar o arquivo, escolha outro PDF.</small></div><div class="callout gold section" role="note"><strong>Atenção: envio definitivo.</strong> Depois de confirmar o envio, não será possível editar a redação, substituir ou remover o PDF. Confira o conteúdo antes de prosseguir.</div><label style="display:flex;align-items:flex-start;gap:8px;margin:12px 0"><input type="checkbox" id="essayFinalConfirm" required/> Conferi minha redação e estou ciente de que o envio é definitivo.</label>
+      <button class="btn" type="submit">Confirmar envio definitivo</button>
     </form>`;
     modal(`<h2>${esc(a.title)}</h2><p class="muted">${esc(a.instructions)}</p><div class="callout section">Prazo: ${brDate(a.due_at)} · Nota máxima: ${a.max_points}</div>${mine?already:deadline?'<div class="callout warn section">Prazo encerrado.</div>':send}`);
   }
@@ -208,13 +208,30 @@ export async function startBoniVerso(db) {
       if(act==='complete-lesson'){const exists=progress.some(x=>x.lesson_id===id);const q=exists?db.from('lesson_progress').delete().eq('lesson_id',id).eq('user_id',user.id):db.from('lesson_progress').insert({lesson_id:id,user_id:user.id});const {error}=await q;if(error)throw error;close();await refresh();return;}
     }catch(err){toast(errorLabel(err));}
   });
+  let essayPreviewUrl=null;
+  function releaseEssayPreview(){if(essayPreviewUrl){URL.revokeObjectURL(essayPreviewUrl);essayPreviewUrl=null}}
+  $('#dialog')?.addEventListener('close',releaseEssayPreview);
+  const essayDialogContents=$('#dialogContents');
+  if(essayDialogContents)new MutationObserver(()=>{if(!essayDialogContents.querySelector('#sendEssay'))releaseEssayPreview()}).observe(essayDialogContents,{childList:true,subtree:true});
+  document.addEventListener('input',ev=>{if(ev.target.matches('#sendEssay textarea[name="body"]')){const ack=ev.target.form?.querySelector('#essayFinalConfirm');if(ack)ack.checked=false}});
   document.addEventListener('change',ev=>{
+    if(ev.target.matches('#sendEssay input[name="essay_pdf"]')){
+      const form=ev.target.closest('#sendEssay'),file=ev.target.files?.[0],preview=form.querySelector('#essayPdfPreview'),info=form.querySelector('#essayPdfInfo');
+      releaseEssayPreview();form.querySelector('#essayFinalConfirm').checked=false;
+      preview.hidden=true;preview.style.display='none';preview.removeAttribute('href');
+      if(!file){info.textContent='Selecione um PDF para pré-visualizar.';return}
+      if(!/\.pdf$/i.test(file.name)||file.size<30||file.size>5*1024*1024){info.textContent='Escolha um PDF válido de até 5 MB.';ev.target.value='';return}
+      essayPreviewUrl=URL.createObjectURL(new Blob([file],{type:'application/pdf'}));preview.href=essayPreviewUrl;preview.hidden=false;preview.style.display='inline-flex';
+      info.textContent=file.name+' · '+(file.size/1024/1024).toLocaleString('pt-BR',{maximumFractionDigits:2})+' MB · ainda não enviado';
+      return;
+    }
     if(!ev.target.matches('#sendEssay input[name="essay_mode"]'))return;
     const form=ev.target.closest('#sendEssay');
     const isPdf=form.querySelector('input[name="essay_mode"]:checked')?.value==='pdf';
     const textBox=form.querySelector('.essay-entry-text'),pdfBox=form.querySelector('.essay-entry-pdf');
     textBox.hidden=isPdf;textBox.style.display=isPdf?'none':'';
     pdfBox.hidden=!isPdf;pdfBox.style.display=isPdf?'':'none';
+    form.querySelector('#essayFinalConfirm').checked=false;
     form.querySelector('textarea[name="body"]').required=!isPdf;
     form.querySelector('input[name="essay_pdf"]').required=isPdf;
   });
@@ -281,6 +298,7 @@ export async function startBoniVerso(db) {
         case 'newLesson':if(!staffRole)throw Error('Somente o professor pode cadastrar aulas.');result=await db.from('lessons').insert({course_id:f.dataset.course,title:String(d.title).trim().slice(0,140),description:String(d.description||'').trim().slice(0,300),published:!!d.published,video_provider:d.video_reference?'public_link':null,video_reference:d.video_reference||null});break;
         case 'newAssignment':if(!staffRole)throw Error('Somente o professor pode criar atividades.');result=await db.from('assignments').insert({course_id:d.course_id,title:String(d.title).trim().slice(0,150),instructions:String(d.instructions).trim().slice(0,5000),due_at:d.due_at?new Date(d.due_at).toISOString():null,max_points:Number(d.max_points),published:false});break;
         case 'sendEssay': {
+          if(!f.querySelector('#essayFinalConfirm')?.checked)throw Error('Confirme que conferiu a redação e está ciente do envio definitivo.');
           if(d.essay_mode==='pdf'){
             const pdf=f.querySelector('input[name="essay_pdf"]')?.files?.[0];
             if(!pdf)throw Error('Escolha um arquivo PDF antes de enviar.');
