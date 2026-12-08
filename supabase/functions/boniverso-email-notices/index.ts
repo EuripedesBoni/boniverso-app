@@ -85,8 +85,11 @@ Deno.serve(async (req) => {
       try {
         const feedback = row.event_type === "feedback_published";
         const updated = row.event_type === "proposal_updated";
-        const subject = row.assignment_title + (feedback ? " · correção disponível" : updated ? " · proposta atualizada" : " disponível no BoniVerso");
-        const lines = ["Olá!", "", feedback
+        const courseNotice = ["lesson_new", "repertoire_new"].includes(row.event_type);
+        const subject = courseNotice ? row.assignment_title + " · BoniVerso" : row.assignment_title + (feedback ? " · correção disponível" : updated ? " · proposta atualizada" : " disponível no BoniVerso");
+        const lines = ["Olá!", "", courseNotice
+          ? "O professor disponibilizou ou atualizou conteúdo do seu curso ou turma. Confira na plataforma."
+          : feedback
           ? "O professor liberou sua devolutiva de " + row.assignment_title + "."
           : "A proposta " + row.assignment_title + (updated ? " foi atualizada." : " já está disponível no BoniVerso.")];
         if (!feedback && row.has_pdf) lines.push("Na plataforma, você pode consultar o PDF da proposta e enviar a redação.");
@@ -101,7 +104,7 @@ Deno.serve(async (req) => {
             sender: { email, name }, to: [{ email: row.recipient }], subject, replyTo,
             textContent: lines.join("\n"),
             htmlContent: `<html lang="pt-BR"><body style="margin:0;background:#f4f6fa;font-family:Arial,sans-serif;color:#101d38"><div style="max-width:600px;margin:24px auto;background:#fff;border:1px solid #dce2eb;border-radius:12px;padding:28px"><img src="${app}icon-192.png" width="64" height="64" alt="BoniVerso" style="display:block;border-radius:12px;margin-bottom:16px"><h2>${escapeHtml(subject)}</h2>${lines.slice(0,-4).filter(Boolean).map(line=>`<p>${escapeHtml(line)}</p>`).join("")}<p><a href="${app}" style="display:inline-block;background:#101d38;color:white;text-decoration:none;padding:12px 20px;border-radius:8px">Acessar BoniVerso</a></p><p style="color:#57647a;font-size:13px">BoniVerso · Prof. Rafa Boni</p></div></body></html>`,
-            tags: ["boniverso-redacoes", "bv-" + row.notice_id],
+            tags: [courseNotice ? "boniverso-cursos" : "boniverso-redacoes", "bv-" + row.notice_id],
           }),
         });
         providerStatus = response.status;
