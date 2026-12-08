@@ -91,6 +91,44 @@ let permitted=false;
 function drawInfra(){const nav=document.getElementById('sideNav');const old=document.getElementById('bvInfraNav'),security=document.getElementById('bvAdminSecurityNav'),registrations=document.getElementById('bvRegistrationNav'),communication=document.getElementById('bvCommunicationNav'),training=document.getElementById('bvLunaTrainingNav');if(!permitted||!nav){old?.remove();security?.remove();registrations?.remove();communication?.remove();training?.remove();return}if(!old){const a=document.createElement('a');a.id='bvInfraNav';a.className='nav-link';a.href='./infraestrutura.html';a.innerHTML='<span aria-hidden="true">▤</span><span>Infraestrutura e custos</span>';const ai=nav.querySelector('#boniversoAiLink');if(ai)ai.after(a);else nav.append(a)}if(!security){const a=document.createElement('a');a.id='bvAdminSecurityNav';a.className='nav-link';a.href='./seguranca-sessoes.html';a.innerHTML='<span aria-hidden="true">♙</span><span>Central de Segurança</span>';document.getElementById('bvInfraNav').after(a)}if(!registrations){const a=document.createElement('a');a.id='bvRegistrationNav';a.className='nav-link';a.href='./cadastros-pendentes.html';a.textContent='Central de Cadastros';document.getElementById('bvAdminSecurityNav').after(a)}if(!communication){const a=document.createElement('a');a.id='bvCommunicationNav';a.className='nav-link';a.href='./central-comunicacao.html?v=20261208-22';a.textContent='Central de Comunicação';document.getElementById('bvRegistrationNav').after(a)}training?.remove();}
 let seq=0;async function checkInfra(){const n=++seq;permitted=false;drawInfra();const {error}=await db.rpc('bv_infrastructure_metrics');if(n!==seq)return;permitted=!error;drawInfra()}
 new MutationObserver(drawInfra).observe(document.body,{childList:true,subtree:true});
+let bvContactUser=null,bvContactAsked=null,bvTrashAllowed=false,bvContactSeq=0;
+function drawContactMenu(){
+  const nav=document.getElementById('sideNav');if(!nav)return;
+  for(const [id,label,enabled,href] of [['bvContactNav','Meu celular',!!bvContactUser,null],['bvTrashNav','Lixeira',bvTrashAllowed,'./lixeira.html']]){
+    let link=document.getElementById(id);if(!enabled){link?.remove();continue}if(link)continue;
+    link=document.createElement('a');link.id=id;link.className='nav-link';link.textContent=label;link.href=href||'#meu-celular';
+    if(!href)link.addEventListener('click',e=>{e.preventDefault();openContact()});
+    nav.append(link);
+  }
+}
+async function openContact(){
+  if(!bvContactUser)return;const uid=bvContactUser;
+  if(document.getElementById('bvContactDialog'))return;
+  const dialog=document.createElement('dialog');dialog.id='bvContactDialog';
+  dialog.style.cssText='width:min(92vw,460px);border:1px solid #d8e2f0;border-radius:18px;padding:24px;color:#101d38;background:white;max-height:90vh;overflow:auto';
+  dialog.innerHTML='<form id="bvContactForm" style="display:grid;gap:12px"><h2 style="margin:0">Confirme seu celular</h2><p style="margin:0">Mantenha seu contato atualizado. O número não será exibido aos demais alunos.</p><label for="bvMobile">Celular com DDD e código do país</label><input id="bvMobile" type="tel" autocomplete="tel" placeholder="+55 62 99999-9999" required maxlength="24" style="font:inherit;padding:12px;border:1px solid #bac9dc;border-radius:9px;width:100%"><label style="display:flex;align-items:flex-start;gap:8px"><input type="checkbox" id="bvWhatsAppOptIn">Autorizo receber avisos acadêmicos pelo WhatsApp quando o serviço estiver disponível. Posso retirar a autorização aqui a qualquer momento.</label><p id="bvContactStatus" role="status" style="margin:0;font-size:13px"></p><button id="bvContactSave" type="submit" style="background:#101d38;color:white;border:0;border-radius:9px;padding:12px">Salvar / confirmar</button><button id="bvContactLater" type="button" style="border:1px solid #bac9dc;border-radius:9px;padding:10px;background:white;color:#101d38">Agora não</button></form>';
+  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+  const mobile=dialog.querySelector('#bvMobile'),opt=dialog.querySelector('#bvWhatsAppOptIn'),status=dialog.querySelector('#bvContactStatus'),save=dialog.querySelector('#bvContactSave');
+  save.disabled=true;status.textContent='Consultando cadastro…';
+  dialog.querySelector('#bvContactLater').onclick=()=>dialog.close();
+  const {data,error}=await db.from('bv_contact_preferences').select('mobile,whatsapp_opt_in').eq('user_id',uid).maybeSingle();
+  if(!dialog.open||bvContactUser!==uid)return;
+  if(error){status.textContent='Não foi possível consultar seu cadastro. Tente novamente pelo menu Meu celular.';return}
+  mobile.value=data?.mobile||'';opt.checked=data?.whatsapp_opt_in===true;status.textContent='';save.disabled=false;
+  dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();if(uid!==bvContactUser)return;let number=mobile.value.trim().replace(/[\s().-]/g,'');if(/^\d{10,11}$/.test(number))number='+55'+number;if(/^55\d{10,11}$/.test(number))number='+'+number;if(!/^\+[1-9]\d{7,14}$/.test(number)){status.textContent='Informe um número internacional válido, por exemplo +55 seguido de DDD e celular.';return}if(number.startsWith('+55')&&!/^\+55[1-9]\d9\d{8}$/.test(number)){status.textContent='No Brasil, informe DDD e os nove dígitos do celular.';return}save.disabled=true;status.textContent='Salvando…';const result=await db.from('bv_contact_preferences').upsert({user_id:uid,mobile:number,whatsapp_opt_in:opt.checked,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(result.error){status.textContent='Não foi possível salvar. Tente novamente.';save.disabled=false;return}dialog.close()};
+}
+async function refreshContact(){
+  const seq=++bvContactSeq;const {data,error}=await db.auth.getUser();if(seq!==bvContactSeq)return;
+  const uid=error?null:data.user?.id||null;
+  if(bvContactUser!==uid){document.getElementById('bvContactDialog')?.close();bvContactAsked=null;bvTrashAllowed=false}
+  bvContactUser=uid;drawContactMenu();
+  if(!uid)return;
+  if(bvContactAsked!==uid){bvContactAsked=uid;openContact()}
+  const role=await db.rpc('current_staff_role');if(seq!==bvContactSeq)return;bvTrashAllowed=!role.error&&role.data==='admin';drawContactMenu();
+}
+new MutationObserver(drawContactMenu).observe(document.getElementById('sideNav'),{childList:true});
+db.auth.onAuthStateChange(()=>setTimeout(refreshContact,0));refreshContact();
+
 db.auth.onAuthStateChange(()=>{setTimeout(checkInfra,0)});checkInfra();
 </script>
 <script>if(new URLSearchParams(location.search).get('session_replaced')==='1'){sessionStorage.removeItem('bv-session-replaced');history.replaceState(null,'',location.pathname);alert('Sua sessão foi encerrada porque sua conta foi acessada em outro dispositivo. Entre novamente se desejar continuar.');}</script></body>
