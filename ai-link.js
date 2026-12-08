@@ -10,7 +10,7 @@
     item.id = 'boniversoAiLink';
     item.className = 'nav-link';
     item.href = './boniverso-ai.html';
-    item.innerHTML = '<span aria-hidden="true" style="font-size:20px">✦</span><span>BoniVerso AI</span>';
+    item.innerHTML = '<span aria-hidden="true" style="font-size:20px">✦</span><span>Luna AI</span>';
     const corrections = nav.querySelector('button[data-id="corrections"]');
     if (corrections) corrections.insertAdjacentElement('afterend', item);
     else nav.appendChild(item);
