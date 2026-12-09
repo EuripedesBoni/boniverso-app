@@ -22,15 +22,17 @@ async function check(){
   $('price').textContent=format(p.price_cents)+' por mês · simulação';
   if(!p.public_key_configured){msg(p.public_key_state==='invalid_format'?'Public Key encontrada, mas o formato não foi reconhecido. Confira a credencial de teste.':'Chave pública de teste ainda não localizada. Nenhum dado de cartão será solicitado.');return;}
   if(p.test_seller_verified!==true){msg('Public Key reconhecida, mas a conta vendedora de teste ainda não foi validada.');return;}
+  if(p.test_plan_verified!==true){msg('O plano ainda não foi confirmado na conta vendedora de teste. Nenhuma cobrança será iniciada.');return;}
   if(!p.checkout_enabled){msg('Public Key reconhecida e vendedor de teste validado. Checkout piloto ainda bloqueado para segurança.');return;}
   if(!/^(?:TEST|APP_USR)-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(p.public_key||''))throw Error('invalid_config');
-  selected=plan;price=p.price_cents;await loadSDK();$('email').value=data.user.email||'';$('payment').hidden=false;
+  selected=plan;price=p.price_cents;await loadSDK();$('email').value='';$('payment').hidden=false;
   const mp=new window.MercadoPago(p.public_key,{locale:'pt-BR'});
   form=mp.cardForm({amount:(price/100).toFixed(2),iframe:true,form:{id:'card-form',cardNumber:{id:'card-number'},expirationDate:{id:'expiry'},securityCode:{id:'cvv'},cardholderName:{id:'holder'},issuer:{id:'issuer'},installments:{id:'installments'},identificationType:{id:'doc-type'},identificationNumber:{id:'doc-number'},cardholderEmail:{id:'email'}},callbacks:{onFormMounted:error=>{if(error){msg('Não foi possível montar os campos de teste.');$('submit').disabled=true;return;}msg('Formulário de teste disponível.');$('submit').disabled=false;},onSubmit:async e=>{
    e.preventDefault();if(busy||attempted||!$('consent').checked||!selected||$('plan').value!==selected)return;
+   const buyer=$('email').value.trim().toLowerCase();if(!/^test_[a-z0-9_]+@testuser\.com$/.test(buyer)){msg('Informe o e-mail da conta compradora de teste do Mercado Pago.');return;}
    const token=form.getCardFormData()?.token;if(!token){msg('Token de teste indisponível.');return;}
    attempted=true;busy=true;$('submit').disabled=true;$('check').disabled=true;$('plan').disabled=true;msg('Enviando assinatura de teste…');
-   try{const r=await call({plan:selected,price_cents:price,consent:true,consent_version:'monthly-v1',card_token_id:token});msg(r.status==='authorized'?'Autorização de teste registrada. Nenhum acesso foi liberado.':'Resultado inconclusivo. Solicite conferência administrativa.');}
+   try{const r=await call({plan:selected,price_cents:price,consent:true,consent_version:'monthly-v1',card_token_id:token,test_buyer_email:buyer});msg(r.status==='authorized'?'Autorização de teste registrada. Nenhum acesso foi liberado.':'Resultado inconclusivo. Solicite conferência administrativa.');}
    catch{msg('Resultado não confirmado. Não repita a operação antes da conferência administrativa.');}
    finally{busy=false;closeForm();}
   }}});
