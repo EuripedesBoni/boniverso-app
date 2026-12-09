@@ -27,7 +27,16 @@ Deno.serve(async(req)=>{
   if(!body||String(body.data?.id??'').toLowerCase()!==resource)return out({error:'resource_mismatch'},400);
   const topic=body.type;
   if(typeof topic!=='string'||!topics.has(topic))return out({error:'unsupported_topic'},400);
-  if(url.searchParams.has('type')&&url.searchParams.get('type')!==topic)return out({error:'topic_mismatch'},400);
+  const queryTopic=url.searchParams.get('type');
+  if(queryTopic!==null&&queryTopic!==topic){
+   // The official test simulator can send conflicting subscription topics.
+   // Acknowledge only this exact signed test scenario; never enqueue it for reconciliation.
+   if(env==='test'&&queryTopic==='subscription_authorized_payment'&&topic==='subscription_preapproval'){
+    console.info('mp_webhook_test_topic_mismatch_acknowledged');
+    return out({received:true,simulation:true,queued:false});
+   }
+   return out({error:'topic_mismatch'},400);
+  }
   const res=await fetch(host+'/rest/v1/rpc/bv_mp_enqueue_webhook',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({p_environment:env,p_request_id:requestId,p_resource_id:resource,p_topic:topic,p_signature_ts:t})});
   if(!res.ok)return out({error:'queue_unavailable'},503);
   // Acceptance is not payment confirmation. Reconciliation must retrieve the authoritative provider resource.
