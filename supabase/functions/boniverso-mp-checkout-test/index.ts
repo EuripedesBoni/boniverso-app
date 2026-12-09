@@ -31,13 +31,22 @@ Deno.serve(async req=>{
    if(!r.ok)throw new Error('database_error');return r.json();
   };
   const p=(await rpc('bv_mp_test_plan_lookup',{p_plan:b.plan}))?.[0];
-  const publicKey=Deno.env.get('MERCADO_PAGO_TEST_PUBLIC_KEY')||'';
-  const keyReady=/^TEST-[a-zA-Z0-9_-]{10,150}$/.test(publicKey);
+  const publicKey=(Deno.env.get('MERCADO_PAGO_TEST_PUBLIC_KEY')||'').trim();
+  // Public keys have UUID structure; access tokens must never be returned to a browser.
+  const keyReady=/^(?:TEST|APP_USR)-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(publicKey)&&publicKey!==token;
+  const keyState=!publicKey?'missing':keyReady?'format_ok':'invalid_format';
+  // Prefix alone is not proof of test mode. Verify the expected test seller before enabling any request.
+  let testSellerVerified=false;
+  try{
+   const seller=await fetch('https://api.mercadopago.com/users/me',{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000)});
+   if(seller.ok){const u=await seller.json();testSellerVerified=String(u.id)==='3918020464'&&u.country_id==='BR';}
+  }catch{}
+  const ready=keyReady&&testSellerVerified;
   if(b.action==='config'){
    if(!p)return out({error:'plan_unavailable'},409);
-   return out({environment:'test',price_cents:p.price_cents,checkout_enabled:p.checkout_enabled===true&&keyReady,public_key_configured:keyReady,public_key:p.checkout_enabled===true&&keyReady?publicKey:null});
+   return out({environment:'test',price_cents:p.price_cents,checkout_enabled:p.checkout_enabled===true&&ready,public_key_configured:keyReady,public_key_state:keyState,test_seller_verified:testSellerVerified,public_key:p.checkout_enabled===true&&ready?publicKey:null});
   }
-  if(!p||p.checkout_enabled!==true||!keyReady)return out({error:'checkout_disabled'},409);
+  if(!p||p.checkout_enabled!==true||!ready)return out({error:'checkout_disabled'},409);
   if(b.consent!==true||b.consent_version!=='monthly-v1'||b.price_cents!==p.price_cents)return out({error:'consent_or_price_mismatch'},400);
   if(typeof b.card_token_id!=='string'||! /^[a-zA-Z0-9_-]{16,128}$/.test(b.card_token_id))return out({error:'invalid_card_token'},400);
   const checkout=await rpc('bv_mp_reserve_checkout_v2',{p_user:user.id,p_plan:b.plan,p_environment:'test',p_price:p.price_cents,p_consent_version:b.consent_version});
