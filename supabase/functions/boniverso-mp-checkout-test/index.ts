@@ -17,6 +17,13 @@ Deno.serve(async req=>{
   if(!auth.ok)return out({error:'invalid_session'},401);
   const user=await auth.json();
   if(!user.id||!user.email||!user.email_confirmed_at)return out({error:'confirmed_email_required'},403);
+  // Pilot access is limited to administrators with active accounts.
+  const userRpc=async(name:string)=>{
+   const r=await fetch(host+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:anon,Authorization:bearer,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(10000)});
+   if(!r.ok)return null;return r.json();
+  };
+  const [role,account,restricted]=await Promise.all([userRpc('current_staff_role'),userRpc('bv_my_account_status_v1'),userRpc('bv_my_course_only')]);
+  if(role!=='admin'||account!=='active'||restricted!==false)return out({error:'admin_only'},403);
   const b=await req.json().catch(()=>null);
   if(!['basic','plus','prime'].includes(b?.plan))return out({error:'invalid_plan'},400);
   const rpc=async(name:string,body:unknown)=>{
@@ -24,13 +31,19 @@ Deno.serve(async req=>{
    if(!r.ok)throw new Error('database_error');return r.json();
   };
   const p=(await rpc('bv_mp_test_plan_lookup',{p_plan:b.plan}))?.[0];
-  if(!p||p.checkout_enabled!==true)return out({error:'checkout_disabled'},409);
+  const publicKey=Deno.env.get('MERCADO_PAGO_TEST_PUBLIC_KEY')||'';
+  const keyReady=/^TEST-[a-zA-Z0-9_-]{10,150}$/.test(publicKey);
+  if(b.action==='config'){
+   if(!p)return out({error:'plan_unavailable'},409);
+   return out({environment:'test',price_cents:p.price_cents,checkout_enabled:p.checkout_enabled===true&&keyReady,public_key_configured:keyReady,public_key:p.checkout_enabled===true&&keyReady?publicKey:null});
+  }
+  if(!p||p.checkout_enabled!==true||!keyReady)return out({error:'checkout_disabled'},409);
   if(b.consent!==true||b.consent_version!=='monthly-v1'||b.price_cents!==p.price_cents)return out({error:'consent_or_price_mismatch'},400);
   if(typeof b.card_token_id!=='string'||! /^[a-zA-Z0-9_-]{16,128}$/.test(b.card_token_id))return out({error:'invalid_card_token'},400);
   const checkout=await rpc('bv_mp_reserve_checkout_v2',{p_user:user.id,p_plan:b.plan,p_environment:'test',p_price:p.price_cents,p_consent_version:b.consent_version});
   if(typeof checkout!=='string')return out({error:'existing_checkout_review_required'},409);
   // Never log or persist card tokens. A timeout is ambiguous: leave reservation pending for manual review, never retry a charge blindly.
-  const r=await fetch('https://api.mercadopago.com/preapproval',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({preapproval_plan_id:p.provider_plan_id,external_reference:checkout,payer_email:user.email,card_token_id:b.card_token_id,status:'authorized',back_url:'https://app.boniverso.com.br/assinaturas.html'}),signal:AbortSignal.timeout(15000)});
+  const r=await fetch('https://api.mercadopago.com/preapproval',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','X-Idempotency-Key':checkout},body:JSON.stringify({preapproval_plan_id:p.provider_plan_id,external_reference:checkout,payer_email:user.email,card_token_id:b.card_token_id,status:'authorized',back_url:'https://app.boniverso.com.br/assinaturas.html'}),signal:AbortSignal.timeout(15000)});
   if(!r.ok)return out({error:'provider_review_required'},409);
   const m=await r.json();
   if(!m.id||m.external_reference!==checkout||m.preapproval_plan_id!==p.provider_plan_id||m.status!=='authorized'||m.auto_recurring?.currency_id!=='BRL'||m.auto_recurring.frequency!==1||m.auto_recurring.frequency_type!=='months'||Math.round(Number(m.auto_recurring.transaction_amount)*100)!==p.price_cents)return out({error:'provider_review_required'},409);
