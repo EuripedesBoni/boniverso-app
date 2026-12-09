@@ -20,9 +20,10 @@ async function check(){
   const plan=$('plan').value,p=await call({action:'config',plan});
   if(p.environment!=='test'||!Number.isInteger(p.price_cents))throw Error('invalid_config');
   $('price').textContent=format(p.price_cents)+' por mês · simulação';
-  if(!p.public_key_configured){msg('Chave pública de teste ainda não configurada. Nenhum dado de cartão será solicitado.');return;}
-  if(!p.checkout_enabled){msg('Checkout piloto bloqueado. Nenhum dado de cartão será solicitado.');return;}
-  if(!/^TEST-[a-zA-Z0-9_-]{10,150}$/.test(p.public_key||''))throw Error('invalid_config');
+  if(!p.public_key_configured){msg(p.public_key_state==='invalid_format'?'Public Key encontrada, mas o formato não foi reconhecido. Confira a credencial de teste.':'Chave pública de teste ainda não localizada. Nenhum dado de cartão será solicitado.');return;}
+  if(p.test_seller_verified!==true){msg('Public Key reconhecida, mas a conta vendedora de teste ainda não foi validada.');return;}
+  if(!p.checkout_enabled){msg('Public Key reconhecida e vendedor de teste validado. Checkout piloto ainda bloqueado para segurança.');return;}
+  if(!/^(?:TEST|APP_USR)-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(p.public_key||''))throw Error('invalid_config');
   selected=plan;price=p.price_cents;await loadSDK();$('email').value=data.user.email||'';$('payment').hidden=false;
   const mp=new window.MercadoPago(p.public_key,{locale:'pt-BR'});
   form=mp.cardForm({amount:(price/100).toFixed(2),iframe:true,form:{id:'card-form',cardNumber:{id:'card-number'},expirationDate:{id:'expiry'},securityCode:{id:'cvv'},cardholderName:{id:'holder'},issuer:{id:'issuer'},installments:{id:'installments'},identificationType:{id:'doc-type'},identificationNumber:{id:'doc-number'},cardholderEmail:{id:'email'}},callbacks:{onFormMounted:error=>{if(error){msg('Não foi possível montar os campos de teste.');$('submit').disabled=true;return;}msg('Formulário de teste disponível.');$('submit').disabled=false;},onSubmit:async e=>{
