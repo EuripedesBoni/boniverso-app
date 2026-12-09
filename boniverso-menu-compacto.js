@@ -82,7 +82,7 @@
   const k=source?.dataset.id||'',r=source?route(source):'',id=source?.id||'',s=(label+' '+r+' '+id).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const fixed={home:'home',admin:'home',editor:'book',courses:'book',planner:'calendar',essays:'pen',performance:'chart',plans:'credit',profile:'user',roadmap:'layers'};
   if(fixed[k])return fixed[k];
-  for(const [re,icon] of [[/fila de correc|validacoes pendentes/,'clipboard'],[/lixeira/,'trash'],[/luna|calibracao|auditoria/,'moon'],[/redac|proposta/,'file'],[/notifica|avisos/,'bell'],[/mensagen/,'mail'],[/comunicacao|forum/,'message'],[/ensino|curso|repertorio|materia/,'book'],[/celular/,'phone'],[/seguranca|privacidade/,'shield'],[/minha conta|perfil/,'user'],[/turma|aluno|matricula|cadastro/,'people'],[/ao vivo|online|live-central/,'video'],[/video|gravac/,'play'],[/diario|planejamento/,'calendar'],[/desempenho|diagnostico|infraestrutura/,'chart'],[/administracao|configuracao/,'settings'],[/ferramenta/,'layers']])if(re.test(s))return icon;
+  for(const [re,icon] of [[/fila de redac|fila de correc|validacoes do professor|validacoes pendentes/,'clipboard'],[/lixeira/,'trash'],[/luna|calibracao|auditoria/,'moon'],[/redac|proposta/,'file'],[/notifica|avisos/,'bell'],[/mensagen/,'mail'],[/comunicacao|forum/,'message'],[/ensino|curso|repertorio|materia/,'book'],[/celular/,'phone'],[/seguranca|privacidade/,'shield'],[/minha conta|perfil/,'user'],[/turma|aluno|matricula|cadastro/,'people'],[/ao vivo|online|live-central/,'video'],[/video|gravac/,'play'],[/diario|planejamento/,'calendar'],[/desempenho|diagnostico|infraestrutura/,'chart'],[/administracao|configuracao/,'settings'],[/ferramenta/,'layers']])if(re.test(s))return icon;
   return 'spark';
  }
  function iconNode(key,cls='bv-menu-icon'){const span=document.createElement('span');span.className=cls;span.setAttribute('aria-hidden','true');span.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+(paths[key]||paths.spark)+'</svg>';return span;}
@@ -115,9 +115,9 @@
    if(g==='priority')root.append(item);else grouped.get(g)?.push(item);
   }
   if(staff){
-   const item=makeLink('Validações pendentes',null,'./redacoes-validacao.html?estado=validacao',true);item.dataset.bvReviewLink='1';
+   const item=makeLink('Validações do professor',null,'./redacoes-aprovacao.html',true);item.dataset.bvReviewLink='1';
    const count=document.createElement('span');count.className='bv-compact-counter';count.dataset.bvReviewCount='1';count.textContent=pending===null?'…':String(pending);item.append(count);
-   const first=root.firstElementChild;const queue=makeLink('Fila de correções',null,'./redacoes-validacao.html',true);const qc=document.createElement('span');qc.className='bv-compact-counter';qc.dataset.bvCorrectionCount='1';qc.textContent=correctionCount===null?'…':String(correctionCount);qc.hidden=correctionCount===0;queue.append(qc);if(first)first.after(queue,item);else root.prepend(queue,item);
+   const first=root.firstElementChild;const queue=makeLink('Fila de redações',null,'./redacoes-validacao.html',true);const qc=document.createElement('span');qc.className='bv-compact-counter';qc.dataset.bvCorrectionCount='1';qc.textContent=correctionCount===null?'…':String(correctionCount);qc.hidden=correctionCount===0;queue.append(qc);if(first)first.after(queue,item);else root.prepend(queue,item);
    if(!seen.has('route:gestao-redacoes.html'))root.append(makeLink('Redações e propostas',null,'./gestao-redacoes.html'));
    grouped.get(groups[4]).unshift(makeLink('Validação pedagógica da Luna',null,'./luna-validacao-pedagogica.html'));
   }
