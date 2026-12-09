@@ -41,18 +41,28 @@ Deno.serve(async req=>{
    const seller=await fetch('https://api.mercadopago.com/users/me',{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000)});
    if(seller.ok){const u=await seller.json();testSellerVerified=String(u.id)==='3918020464'&&u.country_id==='BR';}
   }catch{}
-  const ready=keyReady&&testSellerVerified;
+  let testPlanVerified=false;
+  if(testSellerVerified&&p&&/^[a-f0-9]{32}$/.test(p.provider_plan_id)){
+   try{
+    const plan=await fetch('https://api.mercadopago.com/preapproval_plan/'+p.provider_plan_id,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000)});
+    if(plan.ok){const v=await plan.json(),a=v.auto_recurring;testPlanVerified=v.id===p.provider_plan_id&&String(v.collector_id)==='3918020464'&&v.status==='active'&&a?.currency_id==='BRL'&&a.frequency===1&&a.frequency_type==='months'&&Math.round(Number(a.transaction_amount)*100)===p.price_cents;}
+   }catch{}
+  }
+  const ready=keyReady&&testSellerVerified&&testPlanVerified&&token!==Deno.env.get('MERCADO_PAGO_PROD_ACCESS_TOKEN');
+  if(b.action==='config')console.info('mp_pilot_readiness',JSON.stringify({plan:b.plan,keyReady,testSellerVerified,testPlanVerified,enabled:p?.checkout_enabled===true}));
   if(b.action==='config'){
    if(!p)return out({error:'plan_unavailable'},409);
-   return out({environment:'test',price_cents:p.price_cents,checkout_enabled:p.checkout_enabled===true&&ready,public_key_configured:keyReady,public_key_state:keyState,test_seller_verified:testSellerVerified,public_key:p.checkout_enabled===true&&ready?publicKey:null});
+   return out({environment:'test',price_cents:p.price_cents,checkout_enabled:p.checkout_enabled===true&&ready,public_key_configured:keyReady,public_key_state:keyState,test_seller_verified:testSellerVerified,test_plan_verified:testPlanVerified,public_key:p.checkout_enabled===true&&ready?publicKey:null});
   }
   if(!p||p.checkout_enabled!==true||!ready)return out({error:'checkout_disabled'},409);
   if(b.consent!==true||b.consent_version!=='monthly-v1'||b.price_cents!==p.price_cents)return out({error:'consent_or_price_mismatch'},400);
   if(typeof b.card_token_id!=='string'||! /^[a-zA-Z0-9_-]{16,128}$/.test(b.card_token_id))return out({error:'invalid_card_token'},400);
+  const testBuyer=typeof b.test_buyer_email==='string'?b.test_buyer_email.trim().toLowerCase():'';
+  if(!/^test_[a-z0-9_]+@testuser\.com$/.test(testBuyer)||testBuyer.length>120)return out({error:'test_buyer_required'},400);
   const checkout=await rpc('bv_mp_reserve_checkout_v2',{p_user:user.id,p_plan:b.plan,p_environment:'test',p_price:p.price_cents,p_consent_version:b.consent_version});
   if(typeof checkout!=='string')return out({error:'existing_checkout_review_required'},409);
   // Never log or persist card tokens. A timeout is ambiguous: leave reservation pending for manual review, never retry a charge blindly.
-  const r=await fetch('https://api.mercadopago.com/preapproval',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','X-Idempotency-Key':checkout},body:JSON.stringify({preapproval_plan_id:p.provider_plan_id,external_reference:checkout,payer_email:user.email,card_token_id:b.card_token_id,status:'authorized',back_url:'https://app.boniverso.com.br/assinaturas.html'}),signal:AbortSignal.timeout(15000)});
+  const r=await fetch('https://api.mercadopago.com/preapproval',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','X-Idempotency-Key':checkout},body:JSON.stringify({preapproval_plan_id:p.provider_plan_id,external_reference:checkout,payer_email:testBuyer,card_token_id:b.card_token_id,status:'authorized',back_url:'https://app.boniverso.com.br/assinaturas.html'}),signal:AbortSignal.timeout(15000)});
   if(!r.ok)return out({error:'provider_review_required'},409);
   const m=await r.json();
   if(!m.id||m.external_reference!==checkout||m.preapproval_plan_id!==p.provider_plan_id||m.status!=='authorized'||m.auto_recurring?.currency_id!=='BRL'||m.auto_recurring.frequency!==1||m.auto_recurring.frequency_type!=='months'||Math.round(Number(m.auto_recurring.transaction_amount)*100)!==p.price_cents)return out({error:'provider_review_required'},409);
