@@ -33,6 +33,9 @@
     @keyframes bv-start-spin{to{transform:rotate(360deg)}}
     @media(prefers-reduced-motion:reduce){#bvStartup .bv-start-spinner{animation:none}}
   </style>
+<style>
+.bv-teacher-intro{display:inline-block;max-width:100%;margin-top:10px;padding:10px 13px;border:1px solid #d6b16f;border-radius:10px;background:#142643c9;color:#f6dda7;font:inherit;font-size:13px;line-height:1.35;font-weight:700;text-align:left;cursor:pointer;min-height:44px;position:relative;z-index:3}.bv-teacher-intro span{display:block;color:#fff;font-size:12px;font-weight:600}.bv-teacher-intro:focus-visible,.bv-teacher-links a:focus-visible{outline:3px solid #f0ce8a;outline-offset:3px}.bv-teacher-banner{position:relative;overflow:hidden;background:linear-gradient(120deg,#101d38,#2c5795);border-radius:16px;padding:20px;color:white;min-height:160px;display:flex;align-items:center;gap:8px}.bv-teacher-banner>div{width:66%;position:relative;z-index:2}.bv-teacher-banner small{color:#e9c98d;font-size:10px;letter-spacing:.08em;font-weight:800}.bv-teacher-banner h2{color:#fff;margin:8px 0;font-size:clamp(22px,4vw,31px);line-height:1.18}.bv-teacher-banner p{color:#dae5f5;font-size:13px;margin:0}.bv-teacher-banner img{position:absolute;right:0;bottom:0;width:40%;height:100%;object-fit:contain;object-position:bottom right}.bv-teacher-credentials{display:grid;gap:7px;margin:15px 0}.bv-teacher-credentials span{padding:9px 12px;border:1px solid #dce5f2;border-left:3px solid #d6b16f;border-radius:8px;background:#f3f6fa;color:#142643;font-weight:650;font-size:13px}.bv-teacher-bio>p{line-height:1.65;margin:12px 0}.bv-teacher-links{display:grid;gap:9px;margin-top:16px}.bv-teacher-links a{white-space:normal;min-height:44px;text-align:center;text-decoration:none;justify-content:center}@media(max-width:650px){.bv-teacher-intro{font-size:12px;padding:8px 10px;margin-top:6px;max-width:215px}.bv-teacher-banner{padding:16px;min-height:155px}.bv-teacher-banner>div{width:68%}.bv-teacher-links a{font-size:13px}}
+</style>
 </head>
 <body>
   <section id="bvStartup" aria-label="Inicialização do BoniVerso">
@@ -81,7 +84,7 @@
   </script>
   <noscript><style>#bvStartupSpinner{display:none!important}</style><p style="position:fixed;z-index:2147483001;bottom:20px;left:12px;right:12px;text-align:center;color:white">Ative o JavaScript para acessar o BoniVerso.</p></noscript>
   <script src="config.js?v=20261208-current-password"></script><script src="boniverso-captcha-v30.js?v=301"></script>
-  <script type="module" src="bootstrap.js?v=20261208-direct-plans"></script>
+  <script type="module" src="bootstrap.js?v=20261208-teacher-bio"></script>
   <script defer src="ai-link.js?v=20261208-luna"></script>
   <script defer src="turmas-link.js"></script>
   <script defer src="turmas-home.js"></script>
