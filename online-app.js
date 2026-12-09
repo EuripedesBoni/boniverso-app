@@ -190,7 +190,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
     const act=button.dataset.onlineAction,id=button.dataset.id;
     try{
       if(act==='auth-mode'){if(id==='reset'){window.location.assign(location.pathname+'?recuperar=1'+(new URLSearchParams(location.search).get('captcha')==='1'?'&captcha=1':''));return;}if(new URLSearchParams(location.search).has('recuperar'))history.replaceState(null,'',location.pathname);return showAuth(id);}
-      if(act==='nav'){screen=id;await redraw();window.scrollTo(0,0);return;}
+      if(act==='nav'){if(id==='plans'&&!courseOnly){location.assign(new URL('./assinaturas.html',location.href).href);return;}screen=id;await redraw();window.scrollTo(0,0);return;}
       if(act==='close')return close();
       if(act==='signout'){const {error}=await db.auth.signOut();if(error)throw error;return;}
       if(act==='remove-avatar'){
