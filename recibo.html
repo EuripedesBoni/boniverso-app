@@ -56,9 +56,14 @@
         const db=createClient(cfg.supabaseUrl,cfg.supabasePublishableKey, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
         const {data:{user},error:authError}=await db.auth.getUser();
         if(authError||!user)throw new Error('Faça login no BoniVerso antes de abrir o recibo.');
-        const {data:record,error}=await db.from('submissions').select('id,user_id,assignment_id,status,attachment_name,submitted_at').eq('id',id).eq('user_id',user.id).maybeSingle();
+        const {data:activeRecord,error}=await db.from('submissions').select('id,user_id,assignment_id,status,attachment_name,submitted_at').eq('id',id).eq('user_id',user.id).maybeSingle();
         if(error)throw error;
-        if(!record)throw new Error('Entrega não encontrada nesta conta.');
+        let record=activeRecord;
+        if(!record){
+          const archived=await db.rpc('bv_published_essay_report_v1',{p_submission_id:id});
+          if(archived.error||archived.data?.user_id!==user.id)throw new Error('Entrega não encontrada nesta conta.');
+          record=archived.data;
+        }
         const [a,p]=await Promise.all([
           db.from('assignments').select('title,section_id,classroom_id').eq('id',record.assignment_id).maybeSingle(),
           db.from('profiles').select('display_name,full_name').eq('id',user.id).maybeSingle()
@@ -70,7 +75,7 @@
           if(sec){const {data:cls}=await db.from('classrooms').select('name').eq('id',sec.classroom_id).maybeSingle();classroom=[cls?.name,sec.label].filter(Boolean).join(' · ');}
         }
         const mode=record.attachment_name?'Arquivo PDF anexado':'Redação digitada no aplicativo';
-        const status=record.status==='graded'?'Recebida e corrigida':'Recebida — aguardando correção';
+        const status=record.archived_for_retry?'Entrega anterior arquivada para novo envio':record.status==='graded'?'Recebida e corrigida':'Recebida — aguardando correção';
         el.innerHTML=`<h1>Comprovante de envio de redação</h1><p class="subtitle">Registro eletrônico individual e verificável na conta do estudante.</p><span class="pill">✓ ${esc(status)}</span><p class="receipt-label">Protocolo completo da entrega</p><div class="receipt-id">BV-${esc(record.id.toUpperCase())}</div><dl>
           ${entry('Aluno(a)',profile?.full_name||profile?.display_name||user.email)}
           ${entry('E-mail da conta',user.email)}
