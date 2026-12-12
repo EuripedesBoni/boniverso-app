@@ -60,7 +60,34 @@ const genreName={dissertacao:'Dissertação argumentativa — Método Rafa Boni'
 const scores=[0,40,80,120,160,200];let db,user,canAuthorizeRetry=false,modelEnabled=false,all=null,drafts=[],selected=null,busy=false;
 const show=(s,kind='')=>{$('status').textContent=s;$('status').className='notice '+kind};
 const note=(s)=>{$('reviewNotice').textContent=s};
-async function call(action,args={}){const {data,error}=await db.functions.invoke('boniverso-essays-manager',{body:{action,...args}});if(error){let msg=error.message;try{msg=(await error.context?.json?.())?.error||msg}catch{}throw Error(msg)}if(data?.error)throw Error(data.error);return data}
+// Resiliência da central: se o navegador bloquear a Edge Function, a listagem
+// usa a sessão autenticada e as políticas RLS existentes, sem service_role.
+// Nunca repetir operações de escrita após falha de transporte.
+async function readEssayCentralWithRls(){
+ const role=await db.rpc('current_staff_role');
+ if(role.error||!['teacher','admin'].includes(role.data))throw Error('Somente professores e administradores autorizados podem acessar esta central');
+ const requests={
+  assignments:db.from('assignments').select('id,title,instructions,proposal_theme,writing_genre,custom_genre_name,genre_guidance_pdf_path,collection_pdf_path,course_id,classroom_id,section_id,max_points,due_at,published,created_at').is('archived_at',null).order('created_at',{ascending:false}).limit(300),
+  submissions:db.from('submissions').select('id,assignment_id,user_id,body,status,score,feedback,submitted_at,attachment_path,attachment_name').is('archived_at',null).order('submitted_at',{ascending:false}).limit(500),
+  classes:db.from('classrooms').select('id,name,paid_course_id').order('name'),
+  profiles:db.from('profiles').select('id,display_name,full_name,school_name,school_year,city,state').limit(1000),
+  approvals:db.from('boniverso_essay_pdf_approvals').select('submission_id,viewed_by,viewed_at,authorized_by,authorized_at').limit(500),
+  courses:db.from('courses').select('id,title,published').order('title'),
+  memberships:db.from('classroom_memberships').select('user_id,classroom_id,section_id,status').eq('status','active').limit(2000)
+ };
+ const entries=await Promise.all(Object.entries(requests).map(async ([name,request])=>[name,await one(request)]));
+ return Object.fromEntries(entries);
+}
+async function call(action,args={}){
+ const {data,error}=await db.functions.invoke('boniverso-essays-manager',{body:{action,...args}});
+ if(error){
+  const transport=error.name==='FunctionsFetchError'||error.message==='Failed to send a request to the Edge Function';
+  if(transport&&action==='list')return readEssayCentralWithRls();
+  if(transport)throw Error('Não foi possível comunicar com o servidor de redações. Abra o BoniVerso em uma aba segura do navegador e tente novamente.');
+  let msg=error.message;try{msg=(await error.context?.json?.())?.error||msg}catch{}throw Error(msg);
+ }
+ if(data?.error)throw Error(data.error);return data;
+}
 const one=async q=>{const r=await q;if(r.error)throw r.error;return r.data};
 const nameOf=id=>{const p=(all?.profiles||[]).find(x=>x.id===id);return p?.full_name||p?.display_name||'Aluno sem nome cadastrado'};
 const byId=(list,id)=>(list||[]).find(x=>x.id===id);
