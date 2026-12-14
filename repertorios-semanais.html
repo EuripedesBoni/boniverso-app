@@ -46,7 +46,7 @@
  <div class="notice" id="status" role="status" aria-live="polite">Conferindo seu acesso ao BoniVerso...</div>
  <div id="content" hidden>
   <section id="staffArea" class="panel" hidden>
-   <div class="small-label">Área do professor</div><h2>Publicar repertório semanal</h2><p class="subtitle">Escolha a turma, a semana e, se necessário, uma série específica. O material será criado como rascunho; publique depois de conferi-lo.</p>
+   <div class="small-label">Área do professor</div><h2 id="editorHeading">Publicar repertório semanal</h2><p class="subtitle">Escolha a turma, a semana e, se necessário, uma série específica. O material será criado como rascunho; publique depois de conferi-lo.</p>
    <form id="publishForm">
     <div class="grid three">
      <div class="field"><label for="newClass">Turma</label><select id="newClass" required></select></div>
@@ -57,7 +57,7 @@
      <div class="field"><label for="newTitle">Título do repertório</label><input id="newTitle" maxlength="160" minlength="3" placeholder="Ex.: Educação midiática e desinformação" required /></div>
      <div class="field"><label for="newDescription">Orientações de estudo</label><textarea id="newDescription" maxlength="3000" placeholder="Leitura proposta, repertórios que podem ser utilizados, atividade sugerida..."></textarea></div>
     </div>
-    <div class="file-box" style="margin-top:15px"><div class="field"><label for="newPdf">📄 PDF do professor (até 10 MB)</label><input id="newPdf" type="file" accept=".pdf,application/pdf" required /><small>Arquivo privado, disponível somente aos integrantes autorizados após a publicação.</small></div></div>
+    <div class="file-box" style="margin-top:15px"><div class="field"><label for="newPdf">📄 PDF do professor (até 10 MB)</label><input id="newPdf" type="file" accept=".pdf,application/pdf" required /><small id="pdfHelp">Arquivo privado, disponível somente aos integrantes autorizados após a publicação.</small></div></div>
     <fieldset class="publication-options" aria-label="O que deseja publicar?">
      <legend>Como deseja publicar este material?</legend>
      <label class="publication-option"><input type="radio" name="publicationMode" value="solo" checked /><span><b>📚 Somente o repertório</b><small>Publicar apenas o PDF para a turma baixar e estudar, sem criar uma proposta de redação.</small></span></label>
@@ -77,7 +77,7 @@
      <div class="field" style="margin-top:14px"><label for="newEssayTheme">Tema específico da redação</label><input id="newEssayTheme" required maxlength="350" minlength="3" placeholder="Ex.: Os desafios da educação midiática no combate à desinformação" /></div>
      <div class="field" style="margin-top:14px"><label for="newEssayInstructions">Orientações para o texto e para a correção</label><textarea id="newEssayInstructions" required minlength="8" maxlength="5000" placeholder="Defina o gênero, o recorte temático, a estrutura esperada, os critérios e como o repertório deverá ser utilizado."></textarea><small>O professor poderá usar a IA apenas para pré-correção privada. A nota continuará exigindo aprovação docente.</small></div>
     </fieldset>
-    <div class="actions"><button class="btn" type="submit" id="saveMaterial">Salvar repertório como rascunho</button></div>
+    <div class="actions"><button class="btn" type="submit" id="saveMaterial">Salvar repertório como rascunho</button><button class="btn muted" type="button" id="cancelEdit" hidden>Cancelar edição</button></div>
     <small class="muted" id="publicationHelp" style="display:block;margin-top:8px;color:#6a7a90">O PDF permanecerá oculto até o professor confirmar a publicação.</small>
    </form>
   </section>
@@ -102,7 +102,7 @@
  const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined&&text!==null)x.textContent=String(text);if(cls)x.className=cls;return x};
  const errMsg=e=>typeof e?.message==='string'?e.message:'Ocorreu um erro. Tente novamente.';
  const valid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
- let db,staff=false,rooms=[],sections=[],courses=[],materials=[],saving=false;
+ let db,staff=false,rooms=[],sections=[],courses=[],materials=[],saving=false,editing=null;
  const show=(message,variant='')=>{$('status').textContent=message;$('status').className='notice '+variant};
  async function call(action,body={}){
   const {data,error}=await db.functions.invoke('boniverso-weekly-repertoires',{body:{action,...body}});
@@ -138,10 +138,33 @@
    field.disabled=!linked;
    field.required=linked;
   }
-  $('saveMaterial').textContent=linked?'Salvar repertório e redação como rascunho':'Salvar repertório como rascunho';
-  $('publicationHelp').textContent=linked?
+  $('saveMaterial').textContent=editing?'Salvar alterações':linked?'Salvar repertório e redação como rascunho':'Salvar repertório como rascunho';
+  $('publicationHelp').textContent=editing?'As alterações serão salvas no mesmo rascunho, sem publicar.':linked?
    'O PDF e a redação permanecerão ocultos até o professor publicar os dois. A data-limite será aplicada no envio.':
    'Somente o PDF será disponibilizado à turma quando o professor publicar. Nenhuma redação será criada.';
+ }
+ function syncPdf(){
+  const field=$('newPdf'),changingClass=editing&&$('newClass').value!==editing.classroom_id;
+  field.required=!editing||!!changingClass;
+  $('pdfHelp').textContent=editing?(changingClass?'Ao trocar a turma, selecione novamente o PDF.':'PDF atual: '+editing.original_filename+'. Deixe este campo vazio para mantê-lo.'):'Arquivo privado, disponível somente aos integrantes autorizados após a publicação.';
+ }
+ function resetEditor(){
+  editing=null;$('publishForm').reset();const now=new Date();$('newWeek').value=monday(new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10));
+  updateSection();syncPdf();updatePublicationMode();$('editorHeading').textContent='Publicar repertório semanal';$('cancelEdit').hidden=true;
+ }
+ function beginEdit(m){
+  if(!staff||saving||m.published||m.assignment_id)return;
+  if(editing&&editing.id!==m.id&&!confirm('Descartar as alterações não salvas do rascunho atual?'))return;
+  if(editing?.id===m.id)return;
+  if(!getRoom(m.classroom_id))return show('A turma deste rascunho não está ativa.','error');
+  resetEditor();editing=m;
+  $('newClass').value=m.classroom_id;updateSection();$('newSection').value=m.section_id||'';
+  $('newWeek').value=m.week_start;$('newTitle').value=m.title;$('newDescription').value=m.description||'';
+  const linked=!!m.essay_course_id;document.querySelector('input[name="publicationMode"][value="'+(linked?'linked':'solo')+'"]').checked=true;
+  $('newEssayCourse').value=m.essay_course_id||'';$('newEssayTitle').value=m.essay_title||'';$('newEssayTheme').value=m.essay_theme||'';$('newEssayGenre').value=m.essay_genre||'enem';$('newEssayInstructions').value=m.essay_instructions||'';
+  if(m.essay_due_at){const d=new Date(m.essay_due_at);if(Number.isFinite(d.getTime()))$('newEssayDue').value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+  $('editorHeading').textContent='Editar rascunho';$('cancelEdit').hidden=false;syncPdf();updatePublicationMode();
+  show('Editando rascunho. As mudanças não serão publicadas automaticamente.');$('staffArea').scrollIntoView({behavior:'smooth',block:'start'});$('newTitle').focus({preventScroll:true});
  }
  function paint(){
   const cid=$('filterClass').value,week=$('filterWeek').value,search=$('filterSearch').value.trim().toLocaleLowerCase('pt-BR');
@@ -157,6 +180,7 @@
    const filename=el('div','📄 '+m.original_filename,'meta');filename.style.overflowWrap='anywhere';
    const acts=el('div',null,'actions');const download=el('button','⬇ Baixar PDF','btn');download.type='button';download.addEventListener('click',()=>downloadFile(m,download));acts.append(download);titleButton.onclick=()=>{if(!download.disabled)download.click();};
    const linked=!!m.essay_course_id;
+   if(staff&&!m.published&&!m.assignment_id){const edit=el('button','✎ Editar rascunho','btn muted');edit.type='button';edit.addEventListener('click',()=>beginEdit(m));acts.append(edit)}
    if(staff){const publish=el('button',m.published?'Ocultar dos alunos':linked?'✓ Publicar repertório e redação':'✓ Publicar apenas repertório',m.published?'btn warn':'btn secondary');publish.type='button';publish.addEventListener('click',()=>togglePublish(m,publish));acts.append(publish)}
    const essay=el('div',null,'essay-info');
    essay.append(el('strong','📝 Redação vinculada'),el('span',m.essay_title||'Proposta a definir'));
@@ -185,6 +209,7 @@
   finally{button.disabled=false}
  }
  async function togglePublish(m,button){
+  if(saving||editing)return show('Salve ou cancele a edição antes de publicar ou ocultar materiais.','error');
   const desired=!m.published;
   const linked=!!m.essay_course_id;
   const question=desired?(linked?
@@ -214,32 +239,38 @@
    await load();show(staff?'Central do professor pronta: cadastre um repertório e publique após revisar.':'Seus repertórios estão disponíveis de acordo com suas turmas e matrículas.','success');
   }catch(e){show(errMsg(e),'error');const go=el('a','Voltar ao BoniVerso','btn');go.href='./';$('content').hidden=false;$('staffArea').hidden=true;$('materialList').replaceChildren(go)}
  }
- $('newClass').addEventListener('change',updateSection);
+ $('newClass').addEventListener('change',()=>{updateSection();syncPdf()});
+ $('cancelEdit').addEventListener('click',()=>{if(saving)return;resetEditor();show('Edição cancelada. O rascunho original foi preservado.');});
  for(const radio of document.querySelectorAll('input[name="publicationMode"]'))radio.addEventListener('change',updatePublicationMode);
  $('publishForm').addEventListener('reset',()=>queueMicrotask(updatePublicationMode));
  updatePublicationMode();
  for(const id of ['filterClass','filterWeek'])$(id).addEventListener('change',paint);
  $('filterSearch').addEventListener('input',paint);
- $('reload').addEventListener('click',async()=>{const btn=$('reload');btn.disabled=true;try{await load();show('Materiais atualizados.','success')}catch(e){show(errMsg(e),'error')}finally{btn.disabled=false}});
+ $('reload').addEventListener('click',async()=>{const btn=$('reload');if(saving||editing)return show('Salve ou cancele a edição antes de atualizar.','error');btn.disabled=true;try{await load();show('Materiais atualizados.','success')}catch(e){show(errMsg(e),'error')}finally{btn.disabled=false}});
  $('publishForm').addEventListener('submit',async e=>{
   e.preventDefault();if(saving||!staff)return;
   const btn=$('saveMaterial'),file=$('newPdf').files?.[0],cid=$('newClass').value,sid=$('newSection').value||null;
-  if(!valid.test(cid)||!file)return show('Selecione uma turma e um PDF.','error');
-  if(file.size<30||file.size>10*1024*1024)return show('O PDF deve ter até 10 MB.','error');
-  if(!/\.pdf$/i.test(file.name)||await file.slice(0,5).text()!=='%PDF-')return show('Selecione um PDF válido.','error');
+  const draft=editing;
+  if(!valid.test(cid)||(!file&&(!draft||cid!==draft.classroom_id)))return show('Selecione uma turma e um PDF.','error');
+  if(file&&(file.size<30||file.size>10*1024*1024))return show('O PDF deve ter até 10 MB.','error');
+  if(file&&(!/\.pdf$/i.test(file.name)||await file.slice(0,5).text()!=='%PDF-'))return show('Selecione um PDF válido.','error');
+  if(saving||editing!==draft)return;
   const mode=publicationMode();
   const deadline=mode==='linked'?new Date($('newEssayDue').value):null;
   if(mode==='linked'&&(!deadline||!Number.isFinite(deadline.getTime())||deadline.getTime()<=Date.now()))
    return show('Defina uma data e hora futuras para a redação.','error');
-  saving=true;btn.disabled=true;show('Enviando PDF para armazenamento privado...');
+  saving=true;btn.disabled=true;$('cancelEdit').disabled=true;show(file?'Enviando PDF para armazenamento privado...':'Salvando alterações do rascunho...');
   try{
-   const info=await call('prepare_upload',{classroom_id:cid,section_id:sid});
+   let attachment={};
+   if(file){const info=await call('prepare_upload',{classroom_id:cid,section_id:sid});
    const upload=await db.storage.from('boniverso-weekly-repertoires').uploadToSignedUrl(info.path,info.token,file,{contentType:'application/pdf',upsert:false});
    if(upload.error)throw upload.error;
-   const created=await call('create',{
+    attachment={pdf_path:info.path,original_filename:file.name.slice(0,180)};}
+   await call(draft?'edit_draft':'create',{
+    ...(draft?{material_id:draft.id,expected_updated_at:draft.updated_at}:{}),
     classroom_id:cid,section_id:sid,week_start:monday($('newWeek').value),
     title:$('newTitle').value,description:$('newDescription').value,
-    pdf_path:info.path,original_filename:file.name.slice(0,180),
+    ...attachment,
     publish_mode:mode,
     ...(mode==='linked'?{
      essay_course_id:$('newEssayCourse').value,
@@ -250,13 +281,13 @@
      essay_due_at:deadline.toISOString()
     }:{})
    });
-   $('publishForm').reset();const t=new Date();$('newWeek').value=monday(new Date(t.getTime()-t.getTimezoneOffset()*60000).toISOString().slice(0,10));await load();
-   show(mode==='linked'?
+   resetEditor();await load();
+   show(draft?'Alterações salvas no mesmo rascunho. Revise e publique quando estiver pronto.':mode==='linked'?
     'Repertório e proposta salvos como rascunho. Revise e clique em “Publicar repertório e redação”.':
     'PDF salvo como rascunho. Revise e clique em “Publicar apenas repertório”.','success');
    $('materialList').scrollIntoView({behavior:'smooth',block:'start'});
   }catch(e){show('Falha ao salvar: '+errMsg(e),'error')}
-  finally{saving=false;btn.disabled=false}
+  finally{saving=false;btn.disabled=false;$('cancelEdit').disabled=false}
  });
  init();
 </script>
