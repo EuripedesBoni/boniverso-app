@@ -60,6 +60,12 @@
           <div id="pdfAttachment" class="ai-actions ai-hidden"><button type="button" class="ai-button outline" id="openPdfBtn">📄 Abrir PDF original</button><span class="ai-note" id="pdfLabel"></span></div>
           <div class="ai-actions"><button class="ai-button" id="generateBtn" type="button" disabled>✦ Gerar análise com Luna</button><button class="ai-button outline" id="copyBtn" type="button">Copiar roteiro para ChatGPT</button></div>
           <p id="generationStatus" class="ai-note"></p>
+          <details id="authorshipReview" aria-label="Triagem de autoria">
+  <summary><strong data-authorship-title>Triagem de autoria</strong></summary>
+  <p data-authorship-summary role="status"></p>
+  <ul data-authorship-excerpts hidden></ul>
+  <p>Os trechos sinalizados servem para conferência pedagógica. A triagem não determina a autoria nem altera a nota.</p>
+</details>
           <hr class="ai-separator"/>
           <form id="reviewForm">
             <h2 style="font-size:17px">Avaliação das cinco competências</h2><p class="ai-note">Ajuste a nota e a justificativa de cada competência conforme o seu julgamento pedagógico.</p>
@@ -77,6 +83,7 @@
   <script src="config.js"></script>
   <script type="module">
     import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.57.2';
+import {renderAuthorship} from './bv-luna-authorship.js?v=20261214';
     const $=s=>document.querySelector(s);
     const notice=$('#notice'),workspace=$('#workspace'),modeBadge=$('#modeBadge');
     const configs=window.BONIVERSO_CONFIG||{};
@@ -96,7 +103,7 @@
     async function load(){
       const [rs,rd,ra]=await Promise.all([
         db.from('submissions').select('id,body,status,score,feedback,competencies,submitted_at,assignment_id,attachment_path,attachment_name').order('submitted_at',{ascending:false}),
-        db.from('ai_review_drafts').select('submission_id,competencies,general_feedback,improvements,origin,review_state,created_by,updated_at'),
+        db.from('ai_review_drafts').select('submission_id,competencies,general_feedback,improvements,origin,review_state,created_by,updated_at,authorship_review'),
         db.from('assignments').select('id,title')
       ]);
       if(rs.error||rd.error||ra.error)throw (rs.error||rd.error||ra.error);
@@ -124,6 +131,7 @@
       $('#pdfLabel').textContent=s.attachment_path?(s.attachment_name||'redacao.pdf'):'';
       $('#copyBtn').disabled=!!s.attachment_path;
       const d=getDraft(s.id),competencies=d?.competencies || (s.status==='graded' ? s.competencies : null) || {};
+      renderAuthorship($('#authorshipReview'),d?.authorship_review);
       Object.keys(names).forEach(k=>{const c=competencies[k]||{};$('#score_'+k).value=allowed.includes(Number(c.score))?Number(c.score):0;$('#comment_'+k).value=c.comment||'';});
       $('#general_feedback').value=d?.general_feedback||s.feedback||'';$('#improvements').value=d?.improvements||'';
       scoreTotal();
