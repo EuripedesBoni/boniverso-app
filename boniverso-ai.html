@@ -67,6 +67,7 @@
   <p>Os trechos sinalizados servem para conferência pedagógica. A triagem não determina a autoria nem altera a nota.</p>
 </details>
           <hr class="ai-separator"/>
+          <p id="verbenaLink" hidden><a class="btn" href="./gestao-redacoes.html">Abrir correção do Instituto Verbena/UFG</a></p>
           <form id="reviewForm">
             <h2 style="font-size:17px">Avaliação das cinco competências</h2><p class="ai-note">Ajuste a nota e a justificativa de cada competência conforme o seu julgamento pedagógico.</p>
             <div id="competencies" class="ai-competencies"></div>
@@ -83,6 +84,7 @@
   <script src="config.js"></script>
   <script type="module">
     import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.57.2';
+import {isVerbenaAssignment} from './verbena-aparecida.mjs';
 import {renderAuthorship} from './bv-luna-authorship.js?v=20261214';
     const $=s=>document.querySelector(s);
     const notice=$('#notice'),workspace=$('#workspace'),modeBadge=$('#modeBadge');
@@ -104,7 +106,7 @@ import {renderAuthorship} from './bv-luna-authorship.js?v=20261214';
       const [rs,rd,ra]=await Promise.all([
         db.from('submissions').select('id,body,status,score,feedback,competencies,submitted_at,assignment_id,attachment_path,attachment_name').order('submitted_at',{ascending:false}),
         db.from('ai_review_drafts').select('submission_id,competencies,general_feedback,improvements,origin,review_state,created_by,updated_at,authorship_review'),
-        db.from('assignments').select('id,title')
+        db.from('assignments').select('id,title,course_id,classroom_id,writing_genre')
       ]);
       if(rs.error||rd.error||ra.error)throw (rs.error||rd.error||ra.error);
       submissions=rs.data||[];drafts=rd.data||[];assignments=ra.data||[];
@@ -135,11 +137,15 @@ import {renderAuthorship} from './bv-luna-authorship.js?v=20261214';
       Object.keys(names).forEach(k=>{const c=competencies[k]||{};$('#score_'+k).value=allowed.includes(Number(c.score))?Number(c.score):0;$('#comment_'+k).value=c.comment||'';});
       $('#general_feedback').value=d?.general_feedback||s.feedback||'';$('#improvements').value=d?.improvements||'';
       scoreTotal();
-      const done=s.status==='graded'||d?.review_state==='published';
+      const verbena=isVerbenaAssignment(assignments.find(a=>a.id===s.assignment_id));
+      $('#reviewForm').hidden=verbena;
+      $('#verbenaLink').hidden=!verbena;
+      $('#verbenaLink a').href='./gestao-redacoes.html?modo=revisao&redacao='+encodeURIComponent(s.id);
+      const done=verbena||s.status==='graded'||d?.review_state==='published';
       $('#generateBtn').disabled=done||!!d||!aiEnabled;
       $('#saveBtn').disabled=done;$('#approveBtn').disabled=done||!d;
       $('#reviewForm').querySelectorAll('select,textarea').forEach(el=>el.disabled=!!done);
-      $('#generationStatus').textContent=done?'Correção liberada. Para mudanças posteriores, utilize um procedimento de revisão pedagógica específico.':
+      $('#generationStatus').textContent=verbena?'A rubrica do edital está disponível na Central de Redações.':done?'Correção liberada. Para mudanças posteriores, utilize um procedimento de revisão pedagógica específico.':
         d?'Rascunho privado existente ('+(d.origin==='gpt-6-luna'?'GPT-6 Luna':'manual')+'). Confira os cinco critérios antes de aprovar.':
         aiEnabled?'IA disponível para gerar a primeira análise desta redação.':'A geração automática ainda não foi habilitada. Você já pode produzir e salvar um rascunho manual.';
     }
