@@ -23,7 +23,17 @@ const [access,role]=await Promise.all([client.rpc('bv_my_account_status_v1'),cli
 const isStaff=['admin','teacher'].includes(role.data);brand.href=isStaff?'./?pagina=admin':'./';if(!hasBack)back.href=brand.href;
 const restricted=await client.rpc('bv_my_course_only');if(token!==generation||restricted.error)return;
 const appendLink=(root,name,href)=>{const a=link(name+' ›',href);const u=new URL(a.href);if(u.pathname===location.pathname&&(!u.search||u.search===location.search))a.setAttribute('aria-current','page');root.append(a);return a};
-if(restricted.data){appendLink(menu,'Cursos','./?pagina=cursos');appendLink(menu,'Meu perfil','./?pagina=perfil');menuButton.hidden=false;return}
+if(restricted.data){
+  const writing=await client.rpc('bv_my_course_only_writing_access');
+  if(token!==generation)return;
+  appendLink(menu,'Cursos','./?pagina=cursos');
+  if(writing.data===true){
+    appendLink(menu,'Redações','./?pagina=redacoes');
+    appendLink(menu,'Meu Desempenho','./?pagina=desempenho');
+    appendLink(menu,'Repertório Semanal','./repertorios-semanais.html');
+  }
+  appendLink(menu,'Meu perfil','./?pagina=perfil');menuButton.hidden=false;return;
+}
 if(isStaff){appendLink(menu,'Painel inicial','./?pagina=admin');const correction=appendLink(menu,'✎ Fila de redações','./redacoes-validacao.html');correction.style.fontWeight='800';const review=appendLink(menu,'Validações do professor','./redacoes-aprovacao.html');review.style.fontWeight='800';review.style.borderColor='#d6b16f';appendLink(menu,'Redações e propostas','./gestao-redacoes.html');
  import('./bv-review-queue.js?v=20261208-priority').then(({pendingReviewCount,pendingCorrectionCount})=>Promise.all([pendingReviewCount(client),pendingCorrectionCount(client)])).then(([n,total])=>{if(token===generation){review.textContent='Validações do professor · '+n+' ›';correction.textContent='✎ Fila de redações · '+total+' ›'}}).catch(()=>{});
 }
