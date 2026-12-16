@@ -65,3 +65,12 @@ export function validateVerbenaReview(parsed) {
       typeof parsed.improvements !== 'string') throw Error('Complete o parecer geral.');
   return {competencies,general_feedback:parsed.general_feedback.trim().slice(0,3000),improvements:parsed.improvements.trim().slice(0,2000)};
 }
+
+export function verbenaTotal(competencies) {
+  if (competencies?._rubric !== VERBENA_RUBRIC) return null;
+  const points=verbenaCriteria.map(({key,max})=>{
+    const score=competencies[key]?.score;
+    return Number.isInteger(score)&&score>=0&&score<=max?score:null;
+  });
+  return points.includes(null)?null:points.reduce((sum,value)=>sum+value,0);
+}

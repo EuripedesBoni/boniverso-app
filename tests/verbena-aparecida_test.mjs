@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { isVerbenaAssignment, VERBENA_CLASSROOM, VERBENA_COURSE, VERBENA_RUBRIC,
   validateVerbenaReview, verbenaCriteria, verbenaFormat } from '../verbena-aparecida.mjs';
-import { reportParts } from '../bv-essay-report.js';
+import { finalEssayScore, reportParts } from '../bv-essay-report.js';
 
 const assignment = {course_id:VERBENA_COURSE,classroom_id:VERBENA_CLASSROOM,writing_genre:'dissertacao'};
 assert.equal(isVerbenaAssignment(assignment),true);
@@ -32,6 +32,9 @@ for (const zero of ['fuga_tema','sem_texto','letra_ilegivel','identificacao']) {
 for (const invalid of [[21,0,0,0],[0,0,0,41],[0,0,0,2.5],[-1,0,0,0]]) {
   assert.throws(()=>validateVerbenaReview(fixture(invalid)));
 }
+const sample = validateVerbenaReview(fixture([15,16,17,35]));
+assert.equal(finalEssayScore({...sample,score:8.3},10),'Verbena/UFG: 83 / 100 · BoniVerso: 8,3 / 10');
+assert.equal(finalEssayScore({score:8.3},10),'Nota 8,3 / 10');
 const legacy = reportParts({writing_genre:'dissertacao',competencies:{c1:{score:140,comment:'Exemplo anterior'}}});
 assert.equal(legacy.verbenaScore,undefined);
 assert.equal(legacy.criteria[0].score,'1,4');

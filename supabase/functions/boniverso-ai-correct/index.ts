@@ -70,7 +70,8 @@ bvServe(async (req: Request) => {
   const isEnabled = Deno.env.get("BONIVERSO_AI_ENABLED") === "true";
   if (request.action === "status")
     return safeJson({model:MODEL,enabled:isEnabled && hasKey,configured:hasKey,daily_limit:MAX_DAILY_REQUESTS,aparecida_profile:VERBENA_RUBRIC,teacher_approval_required:true,pdf_preapproval_required:false});
-  if (request.action !== "generate") return safeJson({error:"Ação desconhecida."},400);
+  const calibration = request.action === "calibrate_verbena" && !internal;
+  if (request.action !== "generate" && !calibration) return safeJson({error:"Ação desconhecida."},400);
   if (!isEnabled || !hasKey) return safeJson({error:"BoniVerso AI ainda está desativado. Configure a chave e o limite de gastos primeiro."},503);
   let submissionId = request.submission_id || "";
   if (internal) {
@@ -91,13 +92,15 @@ bvServe(async (req: Request) => {
     return safeJson({error:"Texto fora do limite de tamanho."},400);
   const {data:draft} = await db.from("ai_review_drafts")
     .select("submission_id").eq("submission_id",submissionId).maybeSingle();
-  if (draft) return safeJson({error:"Já existe um rascunho. Edite ou aprove a correção existente."},409);
+  if (draft && !calibration) return safeJson({error:"Já existe um rascunho. Edite ou aprove a correção existente."},409);
 
 
   const {data:genreAssignment,error:genreError} = await db.from("assignments")
     .select("title,instructions,writing_genre,custom_genre_name,genre_guidance_pdf_path,proposal_theme,collection_pdf_path,course_id,classroom_id,published,archived_at").eq("id",submission.assignment_id).single();
   if (genreError || !genreAssignment || genreAssignment.archived_at || !genreAssignment.published) return safeJson({error:"Não foi possível identificar a proposta e o gênero."},422);
   const genre=genreAssignment.writing_genre;
+  const verbena = isVerbenaAssignment(genreAssignment);
+  if (calibration && !verbena) return safeJson({error:"Redação indisponível para a calibração Verbena."},404);
   if(genre==="outro"&&(!genreAssignment.custom_genre_name||!genreAssignment.genre_guidance_pdf_path))
     return safeJson({error:"Este gênero requer nome e PDF de orientações cadastrado pelo professor antes da pré-correção."},422);
   const rubrics:Record<string,string[]> = {
@@ -111,22 +114,35 @@ bvServe(async (req: Request) => {
   if (!rubrics[genre]) return safeJson({error:"Gênero desconhecido. Revise a proposta."},422);
   // Entregas PDF entram na fila automática; a nota continua privada.
   // O caminho, tamanho e assinatura do arquivo são verificados antes de enviar à IA.
-  const today = new Date();
-  today.setUTCHours(0,0,0,0);
-  const {count, error:countError} = await admin.from("ai_generation_attempts")
-    .select("submission_id",{count:"exact",head:true}).gte("attempted_at",today.toISOString());
-  if (countError) return safeJson({error:"Não foi possível verificar o limite de uso."},503);
-  if ((count || 0) >= MAX_DAILY_REQUESTS)
-    return safeJson({error:"Limite diário atingido (40 redações)."},429);
-  const {error:lockError} = await admin.from("ai_generation_attempts").insert({
-    submission_id:submissionId,requested_by:actor,automatic:internal,state:"reserved"
-  });
-  if (lockError) return safeJson({error:"Essa redação já utilizou a tentativa automática. Consulte o rascunho ou o suporte."},409);
+  const worker = (action: string, review?: {competencies: object; general_feedback: string}) =>
+    admin.rpc("bv_verbena_calibration_worker", {
+      p_action: action, p_id: submissionId, p_actor: actor,
+      ...(review ? {p_competencies:review.competencies,p_notes:review.general_feedback} : {}),
+    });
+  if (calibration) {
+    const claim = await worker("claim");
+    if (claim.error) return safeJson({error:"Fila de calibração indisponível."},503);
+    if (claim.data === -1) return safeJson({error:"Limite diário de 40 análises atingido."},429);
+    if (claim.data !== 1) return safeJson({error:"A análise exige avaliação independente do docente responsável e uma amostra pendente."},409);
+  } else {
+    const today = new Date();
+    today.setUTCHours(0,0,0,0);
+    const [regular, samples] = await Promise.all([
+      admin.from("ai_generation_attempts").select("submission_id",{count:"exact",head:true}).gte("attempted_at",today.toISOString()),
+      worker("count"),
+    ]);
+    if (regular.error || samples.error) return safeJson({error:"Não foi possível verificar o limite de uso."},503);
+    if ((regular.count || 0) + (samples.data || 0) >= MAX_DAILY_REQUESTS)
+      return safeJson({error:"Limite diário atingido (40 redações)."},429);
+    const {error:lockError} = await admin.from("ai_generation_attempts").insert({
+      submission_id:submissionId,requested_by:actor,automatic:internal,state:"reserved"
+    });
+    if (lockError) return safeJson({error:"Essa redação já utilizou a tentativa automática. Consulte o rascunho ou o suporte."},409);
+  }
 
   try {
     const assignment=genreAssignment;
     const isPdf = Boolean(submission.attachment_path);
-    const verbena = isVerbenaAssignment(assignment);
     const format = verbena ? verbenaFormat() : reviewFormatForGenre(genre);
     const schema = isPdf ? {
       ...format,
@@ -277,6 +293,11 @@ bvServe(async (req: Request) => {
     const response = await aiResponse.json();
     const parsed = readReviewJson(response);
     const review = verbena ? validateVerbenaReview(parsed) : validateReview(parsed, genre);
+    if (calibration) {
+      const result = await worker("finish",review);
+      if (result.error || result.data !== 1) throw Error("Não foi possível salvar a amostra.");
+      return safeJson({ok:true,model:MODEL,message:"Comparação pedagógica pronta."});
+    }
     const proposalContext = [assignment.title, assignment.proposal_theme, assignment.instructions]
       .filter((value): value is string => typeof value === "string");
     const authorshipReview = isPdf
@@ -294,7 +315,8 @@ bvServe(async (req: Request) => {
     }).eq("submission_id",submissionId);
     return safeJson({ok:true,model:MODEL,message:"Pré-correção privada gerada; revisão do professor obrigatória."});
   } catch (err) {
-    await admin.from("ai_generation_attempts").update({state:"failed"}).eq("submission_id",submissionId);
+    if (calibration) await worker("fail");
+    else await admin.from("ai_generation_attempts").update({state:"failed"}).eq("submission_id",submissionId);
     return safeJson({error:"A pré-correção não foi concluída. Nenhuma nota foi liberada ao estudante."},502);
   }
 });

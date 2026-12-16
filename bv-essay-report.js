@@ -1,13 +1,18 @@
-import {VERBENA_RUBRIC,verbenaCriteria} from './verbena-aparecida.mjs';
+import {verbenaCriteria,verbenaTotal} from './verbena-aparecida.mjs';
 // Gera o relatório localmente, sem reenviar a redação nem usar a API da Luna.
 const generic=['Adequação da linguagem','Atendimento ao tema e à proposta','Desenvolvimento e argumentação','Coesão e coerência','Adequação ao gênero'];
 const rubrics={dissertacao:['Adequação ao tema e ao gênero','Estrutura e projeto de texto','Argumentação e repertório sociocultural','Coesão e coerência textual','Domínio da modalidade escrita formal'],enem:['Domínio da modalidade escrita formal','Compreensão do tema e repertório','Argumentação e projeto de texto','Coesão','Proposta de intervenção'],carta:['Linguagem e destinatário','Tema e finalidade','Argumentos e solicitação','Estrutura e coesão','Fechamento e adequação à carta'],resenha:['Linguagem','Apresentação da obra','Síntese fiel','Análise crítica e coesão','Estrutura de resenha'],artigo:['Linguagem','Tema e ponto de vista','Argumentação','Coesão e progressão','Organização e adequação ao artigo']};
 export const labelsFor=g=>rubrics[g]||generic;
 export const formatScore=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:2});
 export function cleanLegacyFeedback(s){return String(s||'').replace(/\\n/g,'\n').replace(/^\s*(?:Sugest[aã]o inicial de IA, revisada e aprovada pelo professor\.|Corre[cç][aã]o revisada e aprovada pelo professor\.)\s*/i,'').trim()}
-export function reportParts(r){if(r.competencies?._rubric===VERBENA_RUBRIC){
+export function finalEssayScore(result, maxPoints) {
+ const total=verbenaTotal(result.competencies);
+ if (total!==null) return 'Verbena/UFG: '+formatScore(total)+' / 100 · BoniVerso: '+formatScore(total/10)+' / 10';
+ return 'Nota '+formatScore(result.score)+(Number(maxPoints)>0?' / '+formatScore(maxPoints):'');
+}
+export function reportParts(r){const total=verbenaTotal(r.competencies);if(total!==null){
  const criteria=verbenaCriteria.map(({key,label,max})=>{const c=r.competencies[key];return {label,max:formatScore(max),score:formatScore(c.score),comment:c.comment};});
- return {criteria,general:r.general_feedback??cleanLegacyFeedback(r.feedback),improvements:r.improvements??'',verbenaScore:verbenaCriteria.reduce((sum,{key})=>sum+r.competencies[key].score,0)};
+ return {criteria,general:r.general_feedback??cleanLegacyFeedback(r.feedback),improvements:r.improvements??'',verbenaScore:total};
  }const legacy=cleanLegacyFeedback(r.feedback);const general=r.general_feedback??null,improvements=r.improvements??null;return {criteria:labelsFor(r.writing_genre).map((label,i)=>{const c=r.competencies?.['c'+(i+1)];return c&&typeof c.score==='number'?{label,score:formatScore(r.writing_genre==='dissertacao'?c.score/100:c.score),max:r.writing_genre==='dissertacao'?'2,0':'200',comment:c.comment||''}:null}).filter(Boolean),general:general??legacy,improvements:improvements??''}}
 export async function buildEssayPdfs(r,original){
  const {PDFDocument,StandardFonts,rgb}=await import('https://esm.sh/pdf-lib@1.17.1');
@@ -21,8 +26,8 @@ export async function buildEssayPdfs(r,original){
  function heading(v){ensure(50);y-=5;text(v,{size:13,f:bold,color:blue,leading:18,gap:3})}
  const date=v=>v?new Date(v).toLocaleDateString('pt-BR'):'—';
  fresh();text(r.title,{size:17,f:bold});text('Estudante: '+(r.display_name||'Não informado'));text('Curso: '+r.course_title,{color:gray});text('Entrega: '+date(r.submitted_at)+'   |   Correção: '+date(r.graded_at),{size:10,color:gray});
- ensure(55);page.drawRectangle({x:margin,y:y-34,width,height:48,color:rgb(.91,.95,.99)});page.drawText(safe('NOTA FINAL  '+formatScore(r.score)+' / '+formatScore(r.max_points),bold),{x:margin+12,y:y-17,size:18,font:bold,color:blue});y-=54;
- const p=reportParts(r);if(p.verbenaScore!==undefined)text('Instituto Verbena/UFG · Edital 01/2026: '+formatScore(p.verbenaScore)+' / 100',{f:bold});for(const [i,c] of p.criteria.entries()){heading('C'+(i+1)+' — '+c.label+'  ('+c.score+' / '+c.max+')');text(c.comment);}
+ ensure(55);page.drawRectangle({x:margin,y:y-34,width,height:48,color:rgb(.91,.95,.99)});page.drawText(safe(finalEssayScore(r,r.max_points),bold),{x:margin+12,y:y-17,size:16,font:bold,color:blue});y-=54;
+ const p=reportParts(r);for(const [i,c] of p.criteria.entries()){heading('C'+(i+1)+' — '+c.label+'  ('+c.score+' / '+c.max+')');text(c.comment);}
  heading('Parecer geral');text(p.general||'Sem parecer geral registrado.');
  if(p.improvements){heading('Orientações para aprimoramento');text(p.improvements)}
  if(!original&&r.body){heading('Redação original — texto digitado');text(r.body);}

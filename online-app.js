@@ -1,4 +1,4 @@
-import {essayOverview,performanceOverview,bindEssayFilters,essayTheme} from './bv-student-essays.js?v=20261211-temas';
+import {essayOverview,performanceOverview,bindEssayFilters,essayTheme,finalEssayScore} from './bv-student-essays.js?v=20261216-calibracao';
 /* BoniVerso RSB Educação — modo online autenticado.
    Vitrine comercial em preparação, sem chaves secretas. Permissões no Supabase RLS. */
 export async function startBoniVerso(db, {recoveryLink=false}={}) {
@@ -202,7 +202,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
       ? '<p class="callout section" role="status">Uma nova tentativa foi autorizada para sua conta.</p>' : '';
     const already=mine?`<div class="panel section" style="overflow-wrap:anywhere"><strong>${mine.status==='graded'?'Redação corrigida':'Enviada com sucesso'}</strong>
       ${mine.attachment_path?`<p class="muted">PDF enviado: ${esc(mine.attachment_name||'redacao.pdf')}</p>`:`<details><summary>Ver texto enviado</summary><p style="white-space:pre-wrap">${esc(mine.body)}</p></details>`}
-      ${mine.status==='graded'?`<p style="font-size:1.35em;margin:12px 0"><b>Nota ${Number(mine.score).toLocaleString('pt-BR',{maximumFractionDigits:2})} / ${a.max_points}</b></p><p class="muted">Devolutiva pedagógica publicada pelo professor. Consulte os comentários por competência e baixe os arquivos.</p><a class="btn" href="./redacao-devolutiva.html?redacao=${esc(mine.id)}">Ver correção e baixar PDF</a>`:mine.attachment_path?`<a class="btn btn-outline" href="./redacao-devolutiva.html?redacao=${esc(mine.id)}">Baixar meu PDF</a>`:''}</div>`:''; 
+      ${mine.status==='graded'?`<p style="font-size:1.35em;margin:12px 0"><b>${esc(finalEssayScore(mine,a.max_points))}</b></p><p class="muted">Devolutiva pedagógica publicada pelo professor. Consulte os comentários por competência e baixe os arquivos.</p><a class="btn" href="./redacao-devolutiva.html?redacao=${esc(mine.id)}">Ver correção e baixar PDF</a>`:mine.attachment_path?`<a class="btn btn-outline" href="./redacao-devolutiva.html?redacao=${esc(mine.id)}">Baixar meu PDF</a>`:''}</div>`:''; 
     const send=`<form id="sendEssay" data-assignment="${esc(id)}">
       <fieldset class="essay-mode-choices" style="border:1px solid #DDE6F4;border-radius:12px;padding:15px;margin:14px 0">
         <legend style="font-weight:700;padding:0 5px">Como deseja enviar a redação?</legend>
