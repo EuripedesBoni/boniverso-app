@@ -12,7 +12,6 @@ export const verbenaZeroReasons = {
   fuga_tema:'Fuga total ao tema',
   sem_texto:'Ausência de texto',
   letra_ilegivel:'Letra ilegível',
-  identificacao:'Identificação indevida no texto da prova',
 };
 export const isVerbenaAssignment = a =>
   a?.course_id === VERBENA_COURSE && a?.classroom_id === VERBENA_CLASSROOM && a?.writing_genre === 'dissertacao';
@@ -25,7 +24,8 @@ export const verbenaGuidance = [
   'C3, até 20: encadeamento lógico, consistência e progressão das ideias, retomadas e relações de coesão. Evite dupla penalização.',
   'C4, até 40: examine aderência ao recorte exato da proposta, profundidade temática e pertinência dos argumentos. Priorize o enunciado e a coletânea quando o título for administrativo. Diferencie abordagem parcial de fuga total. Se o recorte estiver indisponível, indique a limitação para o professor e não presuma fuga.',
   'A prova prevê até 30 linhas. Registre o excesso só quando verificável no original; não estime pelo texto digitado ou pela quebra visual de um PDF e não invente penalidade numérica.',
-  'Sugira zero geral somente com evidência de fuga total, ausência efetiva de texto, letra efetivamente ilegível ou identificação indevida no corpo da prova. Não confunda falha de digitalização com caligrafia ilegível nem metadados de arquivo com marca no texto. Em caso de dúvida, encaminhe à revisão docente e use zero_reason vazio. Não avalie fatos de fiscalização da prova.',
+  'Sugira zero geral somente com evidência de fuga total, ausência efetiva de texto ou letra efetivamente ilegível. Diferencie falha de digitalização de caligrafia ilegível. Em caso de dúvida, encaminhe à revisão docente e use zero_reason vazio. Não avalie fatos de fiscalização da prova.',
+  'Neste simulado, nome, assinatura ou outra identificação do estudante não reduzem nota nem motivam zeramento. Avalie os quatro critérios normalmente. Marque identification_observed quando houver identificação visível na própria resposta; arquivos, metadados e carimbos da plataforma não contam. O aplicativo acrescentará um lembrete pedagógico separado, sem expor os dados identificados.',
   'Com zero_reason preenchido, indique zero nos quatro critérios e justifique a ocorrência. A nota e o zeramento são sempre revisados pelo professor.',
 ].join('\n');
 
@@ -41,9 +41,10 @@ export function verbenaFormat() {
           required:['score','comment'],additionalProperties:false,
         }])),
         zero_reason:{type:'string',enum:['',...Object.keys(verbenaZeroReasons)]},
+        identification_observed:{type:'boolean'},
         general_feedback:{type:'string'},improvements:{type:'string'},
       },
-      required:[...verbenaCriteria.map(c=>c.key),'zero_reason','general_feedback','improvements'],
+      required:[...verbenaCriteria.map(c=>c.key),'zero_reason','identification_observed','general_feedback','improvements'],
       additionalProperties:false,
     },
   };
@@ -63,7 +64,9 @@ export function validateVerbenaReview(parsed) {
   }
   if (typeof parsed.general_feedback !== 'string' || parsed.general_feedback.trim().length < 15 ||
       typeof parsed.improvements !== 'string') throw Error('Complete o parecer geral.');
-  return {competencies,general_feedback:parsed.general_feedback.trim().slice(0,3000),improvements:parsed.improvements.trim().slice(0,2000)};
+  const reminder = parsed.identification_observed === true
+    ? '\n\nOrientação para a prova: evite colocar seu nome, assinatura ou outros sinais de identificação no texto da redação.' : '';
+  return {competencies,general_feedback:parsed.general_feedback.trim().slice(0,3000-reminder.length)+reminder,improvements:parsed.improvements.trim().slice(0,2000)};
 }
 
 export function verbenaTotal(competencies) {
@@ -74,3 +77,4 @@ export function verbenaTotal(competencies) {
   });
   return points.includes(null)?null:points.reduce((sum,value)=>sum+value,0);
 }
+

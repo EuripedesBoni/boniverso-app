@@ -56,7 +56,7 @@
 <p class="legal">Nenhuma sugestão da IA é nota oficial. Redações digitadas e PDFs entram automaticamente na fila de pré-correção da Luna. O PDF da coletânea não substitui o texto do estudante. Dados e devolutivas são privados, sujeitos às permissões do Supabase.</p>
 </div></main><script src="./config.js"></script><script type="module">
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.57.2';
-import {VERBENA_RUBRIC,isVerbenaAssignment,verbenaCriteria,verbenaZeroReasons,validateVerbenaReview} from './verbena-aparecida.mjs';
+import {VERBENA_RUBRIC,isVerbenaAssignment,verbenaCriteria,verbenaZeroReasons,validateVerbenaReview} from './verbena-aparecida.mjs?v=20261216-identificacao';
 import {renderAuthorship} from './bv-luna-authorship.js?v=20261214';
 const cfg=window.BONIVERSO_CONFIG||{}, $=id=>document.getElementById(id);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[k]));
@@ -254,7 +254,7 @@ function renderVerbena(s,draft){
  $('verbenaZero').onchange=()=>{if($('verbenaZero').value){for(const {key} of verbenaCriteria)$('s_'+key).value=0;calcTotal()}};
  $('general').value=same?draft.general_feedback||'':'';
  $('improvements').value=same?draft.improvements||'':'';
- $('rubricInfo').textContent='Instituto Verbena/UFG · Edital 01/2026 · 100 pontos · mínimo oficial de 50 · até 30 linhas.'
+ $('rubricInfo').textContent='Instituto Verbena/UFG · Edital 01/2026 · 100 pontos · mínimo oficial de 50 · até 30 linhas. No simulado, identificação gera orientação sem desconto.'
   +(stored&&!same?' Há um rascunho anterior. Preencha os quatro critérios do edital e salve a revisão antes de publicar.':'');
  calcTotal();
 }

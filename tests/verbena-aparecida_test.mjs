@@ -17,7 +17,7 @@ const fixture = (scores, zero_reason='') => ({
   improvements:'',
 });
 assert.deepEqual(verbenaFormat().schema.required,
-  ['c1','c2','c3','c4','zero_reason','general_feedback','improvements']);
+  ['c1','c2','c3','c4','zero_reason','identification_observed','general_feedback','improvements']);
 for (const [scores, expected] of [[[20,20,20,40],100],[[10,10,10,20],50],[[8,8,8,16],40]]) {
   const review = validateVerbenaReview(fixture(scores));
   assert.equal(review.competencies._rubric,VERBENA_RUBRIC);
@@ -25,7 +25,7 @@ for (const [scores, expected] of [[[20,20,20,40],100],[[10,10,10,20],50],[[8,8,8
   assert.deepEqual(report.criteria.map(({max})=>Number(max)),[20,20,20,40]);
   assert.equal(report.verbenaScore,expected);
 }
-for (const zero of ['fuga_tema','sem_texto','letra_ilegivel','identificacao']) {
+for (const zero of ['fuga_tema','sem_texto','letra_ilegivel']) {
   assert.equal(validateVerbenaReview(fixture([0,0,0,0],zero)).competencies._zero_reason,zero);
   assert.throws(()=>validateVerbenaReview(fixture([0,0,0,1],zero)));
 }
@@ -39,3 +39,8 @@ const legacy = reportParts({writing_genre:'dissertacao',competencies:{c1:{score:
 assert.equal(legacy.verbenaScore,undefined);
 assert.equal(legacy.criteria[0].score,'1,4');
 console.log('Rubrica Verbena, escopo, limites, zeramento e relatório anterior verificados.');
+
+const identified = validateVerbenaReview({...fixture([15,16,17,35]),identification_observed:true});
+assert.match(identified.general_feedback,/evite colocar seu nome/);
+assert.equal(reportParts({...identified,writing_genre:'dissertacao'}).verbenaScore,83);
+assert.throws(()=>validateVerbenaReview(fixture([0,0,0,0],'identificacao')));
