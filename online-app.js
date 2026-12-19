@@ -176,7 +176,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
   function editorPage(){return `${pageTitle('editor','Editor de cursos','Somente professores autorizados conseguem editar o catálogo.')}<div class="two-cols"><div class="panel"><h2 class="section-title">Novo curso</h2><form id="newCourse" class="section">${formRow('Nome do curso','title','','text','required maxlength="140"')}${formRow('Categoria','category','Redação','text','required maxlength="60"')}<div class="form-field"><label>Descrição</label><textarea name="summary" maxlength="500" required></textarea></div>${formRow('Preço sugerido em R$','price','','number','min="0" step="0.01" required')}<div class="form-field"><label>Regras</label><label><input type="checkbox" name="is_free"/> Curso gratuito</label><label><input type="checkbox" name="published"/> Publicar no catálogo</label></div><button class="btn" type="submit">Criar curso</button></form></div><div class="panel"><h2 class="section-title">Cursos cadastrados</h2><div class="section">${courses.map(c=>`<div class="task-row"><div class="task-detail"><strong><button type="button" class="bv-title-link" data-online-action="course-title" data-id="${esc(c.id)}">${esc(c.title)} ›</button></strong><small>${c.published?'Publicado':'Rascunho'} · ${c.is_free?'Gratuito':brl(c.price_cents)}</small></div>${action('Aulas','course',c.id,'btn-sm')}</div>`).join('')||empty('Sem cursos','Cadastre o primeiro curso.')}</div></div></div>`;}
   function correctionsPage(){const pending=submissions.filter(s=>s.status==='submitted');return `${pageTitle('corrections','Corrigir redações','Correções que serão disponibilizadas individualmente aos estudantes.')}<div class="panel"><h2 class="section-title">Entregas aguardando correção</h2><div class="section">${pending.map(s=>`<div class="submission-card"><h3>Redação enviada em ${brDate(s.submitted_at)}</h3><p>${esc(s.body.slice(0,260))}…</p><div style="margin-top:12px">${action('Ler e corrigir','review',s.id,'btn-sm')}</div></div>`).join('')||empty('Nada pendente','Novas redações aparecerão quando forem enviadas.')}</div></div>`;}
   async function renderPage(){const pages={home:dashboard,courses:courseList,planner:taskList,essays:essayPage,performance,plans:planPage,profile:profilePage,admin:teacherHome,editor:editorPage,corrections:correctionsPage,roadmap:roadmapPage};if(!staffRole && ['admin','editor','corrections','roadmap'].includes(screen))screen='home';$('#view').innerHTML=(pages[screen]||dashboard)();if(screen==='essays'&&!staffRole)bindEssayFilters($('#view'));window.BV_CAPTCHA?.mount($('#bvProfileCaptcha'));}
-  function modal(html){const dialog=$('#dialog');$('#dialogContents').innerHTML=`<div class="dialog-inner">${html}<div class="dialog-actions">${action('Fechar','close','','btn-outline')}</div></div>`;dialog.showModal();}
+  function modal(html){const dialog=$('#dialog');dialog.classList.toggle('bv-essay-send',html.includes('id="sendEssay"'));$('#dialogContents').innerHTML=`<div class="dialog-inner">${html}<div class="dialog-actions">${action('Fechar','close','','btn-outline')}</div></div>`;dialog.showModal();}
   function close(){const d=$('#dialog');if(d?.open)d.close();}
   function courseEssaySection(c,accessible){if(!accessible||(courseOnly&&(!courseOnlyWriting||!assignments.some(a=>a.course_id===c.id))))return '';const rows=assignments.filter(a=>a.course_id===c.id&&(staffRole||a.published&&!a.archived_at)).map(a=>{const mine=submissions.find(x=>x.assignment_id===a.id&&x.user_id===user.id);return '<div class="task-row"><div class="task-detail"><strong>'+esc(a.title)+'</strong>'+essayTheme(a)+'<small>'+a.max_points+' pontos · '+(mine?(mine.status==='graded'?'Corrigida':'Enviada'):retryState(a.id).available?'Novo envio autorizado':assignmentOpen(a)?'Disponível':'Envio encerrado')+'</small></div>'+action(mine?'Ver entrega':assignmentOpen(a)?'Enviar redação':'Abrir proposta','assignment',a.id,'btn-sm')+'</div>'}).join('');return '<details class="panel section" open><summary style="font-weight:700;cursor:pointer">Redações e entregas</summary><div class="section">'+(rows||empty('Sem redações','As propostas publicadas aparecerão aqui.'))+'</div></details>';}
   async function openCourse(id){const c=courses.find(c=>c.id===id);if(!c)return;const accessible=hasAccess(c);const rows=accessible?lessons.filter(l=>l.course_id===c.id).map(l=>`<div class="lesson-row"><div class="lesson-icon">${svg('play')}</div><div><strong><button type="button" class="bv-title-link" data-online-action="lesson" data-id="${esc(l.id)}">${esc(l.title)} ›</button></strong><small>${progress.some(p=>p.lesson_id===l.id)?'✓ Concluída':'Não concluída'}</small></div>${action('Abrir aula','lesson',l.id,'btn-sm')}</div>`).join(''):'';
@@ -210,8 +210,8 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
         <label style="display:inline-flex;gap:8px;align-items:center"><input type="radio" name="essay_mode" value="pdf"/> Anexar PDF</label>
       </fieldset>
       <div class="essay-entry-text form-field"><label for="essayBody">Sua redação</label><textarea id="essayBody" name="body" required minlength="100" maxlength="20000" rows="12" placeholder="Digite sua redação aqui..."></textarea></div>
-      <div class="essay-entry-pdf form-field" hidden style="display:none"><label for="essayPdf">Escolha um PDF com sua redação</label><input id="essayPdf" name="essay_pdf" type="file" accept=".pdf,application/pdf"/><small>PDF de até 5 MB. Evite incluir dados pessoais. A Luna fará a pré-correção automática, sujeita à revisão do professor.</small><p id="essayPdfInfo" aria-live="polite" class="muted">Selecione um PDF para pré-visualizar.</p><a id="essayPdfPreview" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer" hidden style="display:none">Pré-visualizar PDF selecionado</a><small>Confira todas as páginas antes de enviar. Para trocar o arquivo, escolha outro PDF.</small></div><div class="callout gold section" role="note"><strong>Atenção: envio definitivo.</strong> Depois de confirmar o envio, não será possível editar a redação, substituir ou remover o PDF. Confira o conteúdo antes de prosseguir.</div><label style="display:flex;align-items:flex-start;gap:8px;margin:12px 0"><input type="checkbox" id="essayFinalConfirm" required/> Conferi minha redação e estou ciente de que o envio é definitivo.</label>
-      <button class="btn" type="submit">Confirmar envio definitivo</button>
+      <div class="essay-entry-pdf form-field" hidden style="display:none"><label for="essayPdf">Escolha um PDF com sua redação</label><input id="essayPdf" name="essay_pdf" disabled type="file" accept=".pdf,application/pdf"/><small>PDF de até 5 MB. Evite incluir dados pessoais. A Luna fará a pré-correção automática, sujeita à revisão do professor.</small><p id="essayPdfInfo" aria-live="polite" class="muted">Selecione um PDF para pré-visualizar.</p><a id="essayPdfPreview" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer" hidden style="display:none">Pré-visualizar PDF selecionado</a><small>Confira todas as páginas antes de enviar. Para trocar o arquivo, escolha outro PDF.</small></div><div class="callout gold section" role="note"><strong>Atenção: envio definitivo.</strong> Depois de confirmar o envio, não será possível editar a redação, substituir ou remover o PDF. Confira o conteúdo antes de prosseguir.</div><label style="display:flex;align-items:flex-start;gap:8px;margin:12px 0"><input type="checkbox" id="essayFinalConfirm" required/> Conferi minha redação e estou ciente de que o envio é definitivo.</label>
+      <div class="bv-essay-submit"><p id="essaySendStatus" role="status" aria-live="polite"></p><button class="btn" type="submit">Confirmar envio definitivo</button></div>
     </form>`;
     modal(`<h2>${esc(a.title)}</h2><p class="muted">${esc(a.instructions)}</p><div class="callout section">Prazo: ${brDate(a.due_at)} · Nota máxima: ${a.max_points}</div>${retryNotice}${mine?already:assignmentOpen(a)?send:'<div class="callout warn section">Envio encerrado.</div>'}${history}`);
   }
@@ -253,6 +253,40 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
       if(act==='complete-lesson'){const exists=progress.some(x=>x.lesson_id===id);const q=exists?db.from('lesson_progress').delete().eq('lesson_id',id).eq('user_id',user.id):db.from('lesson_progress').insert({lesson_id:id,user_id:user.id});const {error}=await q;if(error)throw error;close();await refresh();return;}
     }catch(err){toast(errorLabel(err));}
   });
+  const essayStyle=document.createElement('style');
+  essayStyle.textContent=`
+  #dialog.bv-essay-send{position:fixed;inset:0;margin:auto;box-sizing:border-box;max-height:88vh;max-height:calc(100dvh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;overscroll-behavior:contain;scroll-padding-bottom:90px;-webkit-overflow-scrolling:touch}
+  #dialog.bv-essay-send .dialog-inner{overflow-wrap:anywhere;padding:clamp(14px,4vw,26px)}
+  #sendEssay fieldset,#sendEssay input,#sendEssay .form-field{min-width:0;max-width:100%;box-sizing:border-box}
+  #sendEssay input[type=checkbox],#sendEssay input[type=radio]{width:20px;height:20px;flex:none;accent-color:#2358a5}
+  #sendEssay .bv-essay-submit{position:sticky;bottom:0;z-index:2;background:white;border-top:1px solid #dbe5f1;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px))}
+  #sendEssay .bv-essay-submit button,#essayPdfPreview{width:100%;min-height:48px;white-space:normal;justify-content:center;text-align:center;touch-action:manipulation}
+  #essaySendStatus{margin:0 0 8px;color:#234e88;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+  #essaySendStatus:empty{display:none}
+  #essaySendStatus[data-error=true]{color:#9b2828}
+  #sendEssay #essayPdfInfo{overflow-wrap:anywhere;color:#445a76}
+  #sendEssay .essay-entry-pdf small{font-size:14px;line-height:1.4}
+  @media(max-height:420px){#sendEssay .bv-essay-submit{position:static}}
+  `;
+  document.head.append(essayStyle);
+  function essayMessage(form,message,error=false){
+    const box=form.querySelector('#essaySendStatus');
+    box.dataset.error=String(error);box.textContent=message;
+    if(message&&form.isConnected)box.parentElement.scrollIntoView({block:'nearest'});
+  }
+  function essayPathId(){
+    if(globalThis.crypto?.randomUUID)return crypto.randomUUID();
+    const bytes=crypto.getRandomValues(new Uint8Array(16));
+    bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+    return Array.from(bytes,(b,i)=>([4,6,8,10].includes(i)?'-':'')+b.toString(16).padStart(2,'0')).join('');
+  }
+  function essayFailure(err){
+    const msg=String(err?.message||'');
+    if(err?.code==='23505'||/duplicate key/i.test(msg))return 'Já existe uma entrega. Confira o envio em Minhas redações.';
+    if(/row.level security|permission denied|unauthorized|jwt|forbidden/i.test(msg))return 'Envio sem autorização. Confira a sessão, a matrícula e o prazo desta proposta.';
+    if(/fetch|network|timeout|connection|load failed/i.test(msg))return 'Conexão interrompida. Confira se a entrega aparece em Minhas redações antes de tentar novamente.';
+    return errorLabel(err);
+  }
   let essayPreviewUrl=null;
   function releaseEssayPreview(){if(essayPreviewUrl){URL.revokeObjectURL(essayPreviewUrl);essayPreviewUrl=null}}
   $('#dialog')?.addEventListener('close',releaseEssayPreview);
@@ -260,6 +294,13 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
   if(essayDialogContents)new MutationObserver(()=>{if(!essayDialogContents.querySelector('#sendEssay'))releaseEssayPreview()}).observe(essayDialogContents,{childList:true,subtree:true});
   document.addEventListener('input',ev=>{if(ev.target.matches('#sendEssay textarea[name="body"]')){const ack=ev.target.form?.querySelector('#essayFinalConfirm');if(ack)ack.checked=false}});
   document.addEventListener('change',ev=>{
+    if(ev.target.matches('#sendEssay input')){
+      essayMessage(ev.target.form,'');
+      if(ev.target.id==='essayFinalConfirm'&&ev.target.checked){
+        const form=ev.target.form;
+        requestAnimationFrame(()=>{if(form.isConnected)form.querySelector('.bv-essay-submit').scrollIntoView({block:'nearest'})});
+      }
+    }
     if(ev.target.matches('#sendEssay input[name="essay_pdf"]')){
       const form=ev.target.closest('#sendEssay'),file=ev.target.files?.[0],preview=form.querySelector('#essayPdfPreview'),info=form.querySelector('#essayPdfInfo');
       releaseEssayPreview();form.querySelector('#essayFinalConfirm').checked=false;
@@ -277,13 +318,23 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
     textBox.hidden=isPdf;textBox.style.display=isPdf?'none':'';
     pdfBox.hidden=!isPdf;pdfBox.style.display=isPdf?'':'none';
     form.querySelector('#essayFinalConfirm').checked=false;
+    form.querySelector('textarea[name="body"]').disabled=isPdf;
     form.querySelector('textarea[name="body"]').required=!isPdf;
+    form.querySelector('input[name="essay_pdf"]').disabled=!isPdf;
     form.querySelector('input[name="essay_pdf"]').required=isPdf;
   });
   document.addEventListener('submit',async ev=>{
     const f=ev.target;if(!['authForm','newTask','newCourse','newLesson','newAssignment','sendEssay','gradeEssay','profileUpdate','changePassword','avatarUpload'].includes(f.id))return;
-    ev.preventDefault();setBusy(f,true);
+    ev.preventDefault();
+    if(f.id==='sendEssay'&&f.dataset.sending)return;
     const d=Object.fromEntries(new FormData(f));
+    setBusy(f,true);
+    if(f.id==='sendEssay'){
+      f.dataset.sending='true';
+      f.querySelectorAll('input,textarea').forEach(el=>{if(!el.disabled){el.dataset.wasActive='1';el.disabled=true}});
+      f.querySelector('button[type="submit"]').textContent='Enviando…';
+      essayMessage(f,'Aguarde a confirmação do envio.');
+    }
     try{
       let result;
       switch(f.id){
@@ -355,13 +406,18 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
             if(!pdf)throw Error('Escolha um arquivo PDF antes de enviar.');
             if(pdf.size<30||pdf.size>5*1024*1024)throw Error('O PDF deve ter entre 30 bytes e 5 MB.');
             if(!/\.pdf$/i.test(pdf.name))throw Error('Selecione um arquivo com extensão .pdf.');
-            const signature=new TextDecoder().decode(new Uint8Array(await pdf.slice(0,5).arrayBuffer()));
+            const signature=await pdf.slice(0,5).text();
             if(signature!=='%PDF-')throw Error('O arquivo escolhido não parece ser um PDF válido.');
-            const path=`${user.id}/${f.dataset.assignment}/${crypto.randomUUID()}.pdf`;
-            const {error:uploadError}=await db.storage.from('boniverso-essays').upload(path,pdf,{contentType:'application/pdf',upsert:false,cacheControl:'0'});
+            const path=`${user.id}/${f.dataset.assignment}/${essayPathId()}.pdf`;
+            const {error:uploadError}=await db.storage.from('boniverso-essays').upload(path,pdf.slice(0,pdf.size,'application/pdf'),{contentType:'application/pdf',upsert:false,cacheControl:'0'});
             if(uploadError)throw uploadError;
             result=await db.from('submissions').insert({assignment_id:f.dataset.assignment,user_id:user.id,body:'Redação entregue como documento PDF. O conteúdo original está no arquivo privado anexado, sem transcrição obrigatória.',attachment_path:path,attachment_name:pdf.name.slice(0,150),status:'submitted'});
-            if(result.error)await db.storage.from('boniverso-essays').remove([path]);
+            if(result.error){
+              // A resposta pode se perder depois da gravação. Só limpar após conferir a entrega.
+              const check=await db.from('submissions').select('id,attachment_path').eq('user_id',user.id).eq('assignment_id',f.dataset.assignment).is('archived_at',null).maybeSingle();
+              if(!check.error&&check.data?.attachment_path===path)result={data:check.data,error:null};
+              else if(!check.error){try{await db.storage.from('boniverso-essays').remove([path])}catch{}}
+            }
           }else{
             const body=String(d.body||'').trim();
             if(body.length<100)throw Error('A redação digitada deve ter pelo menos 100 caracteres.');
@@ -372,8 +428,32 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
         case 'gradeEssay':if(!staffRole)throw Error('Sem permissão para corrigir.');result=await db.from('submissions').update({status:'graded',score:Number(d.score),feedback:String(d.feedback).trim().slice(0,5000),graded_at:new Date().toISOString()}).eq('id',f.dataset.submission);break;
       }
       if(result?.error)throw result.error;
+      if(f.id==='sendEssay'){
+        const message=d.essay_mode==='pdf'?'PDF enviado com sucesso.':'Redação enviada com sucesso.';
+        if(f.isConnected&&$('#dialog').open){
+          f.dataset.sent='true';
+          f.querySelector('button[type="submit"]').textContent='Envio confirmado';
+          essayMessage(f,message+' A entrega foi registrada em Minhas redações.');
+          releaseEssayPreview();
+          f.querySelector('#essayPdfPreview').hidden=true;
+          f.querySelector('#essayPdfPreview').style.display='none';
+          if(d.essay_mode==='pdf')f.querySelector('#essayPdfInfo').textContent=d.essay_pdf.name+' · enviado';
+        }else toast(message);
+        try{await refresh()}catch{toast(message+' Atualize a página para ver a entrega.')}
+        return;
+      }
       close();await refresh();toast('Informações salvas com segurança.');
-    }catch(err){toast(errorLabel(err));}finally{if(f.id==='authForm')window.BV_CAPTCHA?.reset(f.querySelector('#bvAuthCaptcha'));if(f.id==='changePassword')passwordBusy=false;setBusy(f,false);}
+    }catch(err){
+      if(f.id==='sendEssay'&&f.isConnected&&$('#dialog').open)essayMessage(f,essayFailure(err),true);
+      else toast(errorLabel(err));
+    }finally{
+      if(f.id==='sendEssay'){
+        if(f.dataset.sent)return;
+        delete f.dataset.sending;
+        f.querySelectorAll('[data-was-active]').forEach(el=>{delete el.dataset.wasActive;el.disabled=false});
+        f.querySelector('button[type="submit"]').textContent='Confirmar envio definitivo';
+      }
+      if(f.id==='authForm')window.BV_CAPTCHA?.reset(f.querySelector('#bvAuthCaptcha'));if(f.id==='changePassword')passwordBusy=false;setBusy(f,false);}
   });
   document.addEventListener('click',ev=>{
     if(ev.target.closest('#menuToggle')){$('#sidebar')?.classList.toggle('open');$('#shade')?.classList.toggle('visible');}
