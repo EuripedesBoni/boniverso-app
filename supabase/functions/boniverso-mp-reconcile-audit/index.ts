@@ -1,4 +1,4 @@
-// Read-only reconciliation: never creates charges, subscriptions or course entitlements.
+// Reconcile signed events against provider records. No payment creation.
 const out=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const uuid=(x:unknown)=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const idOk=(x:unknown)=>/^[a-zA-Z0-9_-]{1,128}$/.test(String(x??''));
@@ -29,9 +29,14 @@ Deno.serve(async req=>{
      if(!r.ok)throw new Error('provider_unavailable');return r.json();
     };
     let invoice:any=null,subscription:any;
-    if(job.topic==='subscription_authorized_payment'){
-     invoice=await get('/authorized_payments/'+encodeURIComponent(job.resource_id));
-     if(String(invoice.id)!==job.resource_id||!idOk(invoice.preapproval_id))throw new Error('invalid_invoice');
+    let invoiceId=job.resource_id;
+    if(job.topic==='payment'){
+     invoiceId=await rpc('bv_mp_invoice_for_payment_v3',{p_env:job.environment,p_payment:job.resource_id});
+     if(!idOk(invoiceId))throw Error('invoice_not_yet_linked');
+    }
+    if(job.topic==='subscription_authorized_payment'||job.topic==='payment'){
+     invoice=await get('/authorized_payments/'+encodeURIComponent(invoiceId));
+     if(String(invoice.id)!==invoiceId||!idOk(invoice.preapproval_id))throw new Error('invalid_invoice');
      subscription=await get('/preapproval/'+encodeURIComponent(invoice.preapproval_id));
      if(String(subscription.id)!==String(invoice.preapproval_id))throw new Error('mismatch');
     }else if(job.topic==='subscription_preapproval'){
@@ -43,11 +48,25 @@ Deno.serve(async req=>{
     const amount=cents(recurring.transaction_amount);
     if(amount===null||invoice&&(invoice.currency_id!=='BRL'||cents(invoice.transaction_amount)!==amount))throw new Error('invalid_amount');
     // The authenticated provider resource must match the pre-existing checkout ID, plan ID, environment and price in SQL.
-    ok=await rpc('bv_mp_record_observation',{p_environment:job.environment,p_checkout:subscription.external_reference,p_provider_subscription:String(subscription.id),p_provider_plan:String(subscription.preapproval_plan_id),p_resource_kind:invoice?'invoice':'subscription',p_resource_id:String(job.resource_id),p_provider_status:String(invoice?invoice.status:subscription.status),p_payment_status:invoice?.payment?.status??null,p_amount_cents:amount})===true;
+    ok=await rpc('bv_mp_record_observation',{p_environment:job.environment,p_checkout:subscription.external_reference,p_provider_subscription:String(subscription.id),p_provider_plan:String(subscription.preapproval_plan_id),p_resource_kind:invoice?'invoice':'subscription',p_resource_id:String(invoiceId),p_provider_status:String(invoice?invoice.status:subscription.status),p_payment_status:invoice?.payment?.status??null,p_amount_cents:amount})===true;
+    if(ok&&invoice){
+     const paymentId=String(invoice.payment?.id??'');
+     if(!/^\d{1,32}$/.test(paymentId)||(job.topic==='payment'&&paymentId!==job.resource_id))throw Error('payment_mismatch');
+     const payment=await get('/v1/payments/'+paymentId);
+     if(String(payment.id)!==paymentId||payment.live_mode!==(job.environment==='production')||
+        !idOk(subscription.collector_id)||String(payment.collector_id)!==String(subscription.collector_id)||
+        payment.currency_id!=='BRL'||cents(payment.transaction_amount)!==amount||
+        !Number.isFinite(Date.parse(payment.date_last_updated)))throw Error('invalid_payment');
+     const state=payment.status==='approved'&&Number(payment.transaction_amount_refunded)>0?'refunded':payment.status;
+     if(state==='approved'&&(invoice.payment.status!=='approved'||invoice.status!=='processed'||!Number.isFinite(Date.parse(payment.date_approved))))throw Error('unsettled');
+     if(['approved','refunded','charged_back','in_mediation'].includes(state)){
+      ok=await rpc('bv_mp_apply_cycle_v3',{p_env:job.environment,p_checkout:subscription.external_reference,p_sub:String(subscription.id),p_plan:String(subscription.preapproval_plan_id),p_amount:amount,p_invoice:invoiceId,p_payment:paymentId,p_state:state,p_updated:payment.date_last_updated,p_approved:payment.date_approved??null})===true;
+     }else if(!['rejected','cancelled'].includes(state))ok=false;
+    }
    }catch{ok=false;}
    await rpc('bv_mp_finish_observation',{p_environment:job.environment,p_request_id:job.request_id,p_resource_id:job.resource_id,p_success:ok});
    if(ok)recorded++;else deferred++;
   }
-  return out({recorded,deferred,mode:'audit_only'});
+  return out({recorded,deferred,mode:'verified_cycles_v3'});
  }catch{return out({error:'temporary_failure'},503);}
 });
