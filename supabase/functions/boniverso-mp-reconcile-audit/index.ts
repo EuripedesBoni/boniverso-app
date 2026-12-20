@@ -23,7 +23,7 @@ Deno.serve(async req=>{
    try{
     if(!['test','production'].includes(job.environment)||!idOk(job.resource_id))throw new Error('invalid_job');
     const token=Deno.env.get(job.environment==='production'?'MERCADO_PAGO_PROD_ACCESS_TOKEN':'MERCADO_PAGO_TEST_ACCESS_TOKEN');
-    if(!token)throw new Error('missing_token');
+    if(!token||token===Deno.env.get(job.environment==='production'?'MERCADO_PAGO_TEST_ACCESS_TOKEN':'MERCADO_PAGO_PROD_ACCESS_TOKEN'))throw new Error('missing_token');
     const get=async(path:string)=>{
      const r=await fetch('https://api.mercadopago.com'+path,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000)});
      if(!r.ok)throw new Error('provider_unavailable');return r.json();
@@ -43,6 +43,8 @@ Deno.serve(async req=>{
      subscription=await get('/preapproval/'+encodeURIComponent(job.resource_id));
      if(String(subscription.id)!==job.resource_id)throw new Error('mismatch');
     }else throw new Error('unsupported');
+    const expectedSeller=job.environment==='production'?'2943659646':'3918020464';
+    if(String(subscription.collector_id)!==expectedSeller)throw Error('seller_mismatch');
     const recurring=subscription.auto_recurring;
     if(!uuid(subscription.external_reference)||!idOk(subscription.preapproval_plan_id)||recurring?.currency_id!=='BRL'||recurring.frequency!==1||recurring.frequency_type!=='months')throw new Error('invalid_subscription');
     const amount=cents(recurring.transaction_amount);
@@ -53,7 +55,7 @@ Deno.serve(async req=>{
      const paymentId=String(invoice.payment?.id??'');
      if(!/^\d{1,32}$/.test(paymentId)||(job.topic==='payment'&&paymentId!==job.resource_id))throw Error('payment_mismatch');
      const payment=await get('/v1/payments/'+paymentId);
-     if(String(payment.id)!==paymentId||payment.live_mode!==(job.environment==='production')||
+     if(String(payment.id)!==paymentId||(job.environment==='production'?payment.live_mode!==true:typeof payment.live_mode!=='boolean')||
         !idOk(subscription.collector_id)||String(payment.collector_id)!==String(subscription.collector_id)||
         payment.currency_id!=='BRL'||cents(payment.transaction_amount)!==amount||
         !Number.isFinite(Date.parse(payment.date_last_updated)))throw Error('invalid_payment');
