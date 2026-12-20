@@ -13,7 +13,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
   const currentPasswordEnforced=window.BONIVERSO_CONFIG?.requireCurrentPasswordEnabled===true;
   const contactLabel=v=>{const s=String(v||'');return /^\+55\d{11}$/.test(s)?'+55 ('+s.slice(3,5)+') '+s.slice(5,10)+'-'+s.slice(10):s||'Não cadastrado';};
   window.addEventListener('bv-contact-updated',e=>{if(user&&e.detail?.user_id===user.id){contact={mobile:e.detail.mobile};contactError=false;const field=$('#bvProfileMobile');if(field)field.value=contactLabel(contact.mobile);}});
-  let courses=[],lessons=[],tasks=[],assignments=[],submissions=[],essayRetries=[],plans=[],enrollments=[],progress=[];
+  let courses=[],lessons=[],tasks=[],assignments=[],submissions=[],essayRetries=[],plans=[],enrollments=[],subscriptions=[],progress=[];
   const viewNames={home:'Início',courses:'Cursos',planner:'Plano de estudos',essays:'Redações',performance:'Desempenho',plans:'Planos',profile:'Meu perfil',admin:'Painel do professor',editor:'Editor de cursos',corrections:'Correções',roadmap:'Evolução do projeto'};
   const navStudent=[['home','Início','home'],['courses','Cursos','book'],['planner','Meu planejamento','calendar'],['essays','Redações','pen'],['performance','Desempenho','chart'],['plans','Assinaturas','credit'],['profile','Meu perfil','profile']];
   const navStaff=[['admin','Painel do professor','home'],['editor','Cursos e aulas','book'],['corrections','Corrigir redações','pen'],['essays','Atividades','calendar'],['profile','Meu perfil','profile'],['roadmap','Etapas do projeto','calendar']];
@@ -52,7 +52,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
     const access=await db.rpc('bv_my_account_status_v1');if(access.error)throw access.error;accountStatus=access.data;
     if(!['active','restricted'].includes(accountStatus)){const e=Error('Acesso suspenso pelo administrador. Entre em contato com a equipe do BoniVerso.');e.code='BV_ACCOUNT_BLOCKED';throw e;}
     const one = async(q) => { const {data,error}=await q; if(error)throw error; return data||[]; };
-    const [p,role,c,l,t,a,s,retries,pl,en,pr] = await Promise.all([
+    const [p,role,c,l,t,a,s,retries,pl,en,subs,pr] = await Promise.all([
       one(db.from('profiles').select('id,display_name,full_name,school_name,school_year,city,state,avatar_path').eq('id',user.id).maybeSingle()).then(x=>x||{display_name:'Estudante'}),
       db.rpc('current_staff_role').then(({data,error})=>{if(error)throw error;return data;}),
       one(db.from('courses').select('*').order('created_at',{ascending:false})),
@@ -63,6 +63,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
       one(db.rpc('bv_my_essay_retries')),
       one(db.from('plans').select('id,name,monthly_price_cents,tier,is_active').order('tier')),
       one(db.from('enrollments').select('course_id,valid_until').eq('user_id',user.id)),
+      one(db.from('subscriptions').select('plan_id,status,valid_until').eq('user_id',user.id).eq('status','active')).catch(()=>[]),
       one(db.from('lesson_progress').select('lesson_id,completed_at').eq('user_id',user.id))
     ]);
     profile=p;avatarUrl=null;contact=null;contactError=false;
@@ -71,7 +72,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
       const {data:avatarLink,error:avatarError}=await db.storage.from('boniverso-avatars').createSignedUrl(profile.avatar_path,3600);
       if(!avatarError)avatarUrl=avatarLink?.signedUrl||null;
     }
-    staffRole=role||null; courses=c;lessons=l;tasks=t;assignments=a;submissions=s;essayRetries=retries;plans=pl;enrollments=en;progress=pr;
+    staffRole=role||null; courses=c;lessons=l;tasks=t;assignments=a;submissions=s;essayRetries=retries;plans=pl;enrollments=en;subscriptions=subs;progress=pr;
   }
   async function redraw(){
     const mode=await db.rpc('bv_my_course_only');
@@ -112,7 +113,19 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
     await renderPage();
     window.BV_BOOT?.reveal();
   }
-  function hasAccess(c){return Boolean(staffRole)||c.is_free||enrollments.some(e=>e.course_id===c.id && (!e.valid_until||new Date(e.valid_until)>new Date()));}
+  // Somente apresentação. As políticas do servidor continuam autorizando cada leitura.
+  function hasEnrollmentOrPlan(c){
+    if(!c?.published)return false;
+    const now=Date.now();
+    if(enrollments.some(e=>e.course_id===c.id&&(e.valid_until==null||Date.parse(e.valid_until)>now)))return true;
+    if(courseOnly||c.visibility!=='catalog'||!['basic','plus','prime'].includes(c.required_plan))return false;
+    return subscriptions.some(s=>s.status==='active'&&Date.parse(s.valid_until)>now&&
+      (s.plan_id===c.required_plan||s.plan_id==='prime'));
+  }
+  function hasAccess(c){
+    return Boolean(staffRole)||hasEnrollmentOrPlan(c)||
+      (!courseOnly&&c.published&&c.visibility==='catalog'&&c.is_free===true);
+  }
   function cards(list=courses){return list.map(c=>{const ls=lessons.filter(l=>l.course_id===c.id),done=ls.filter(l=>progress.some(p=>p.lesson_id===l.id)).length,accessible=hasAccess(c);return `<div class="course-card"><div class="course-art" style="--art1:#DEECFF;--art2:#9FC3FF;--art3:#2D69CA"><span class="art-corner">${esc(c.category)}</span><div class="art-symbol">${svg('book',42)}</div></div><div class="course-content"><small>${c.published?'PUBLICADO':'RASCUNHO'}</small><h3><button type="button" class="bv-title-link" data-online-action="course-title" data-id="${esc(c.id)}">${esc(c.title)} ›</button></h3><p>${esc(c.summary)}</p><div class="course-meta">${svg('play',15)} ${ls.length} aula(s)</div>${accessible&&ls.length?`<div class="progress-track" style="margin-top:10px"><div class="progress-fill" style="width:${Math.round(done/ls.length*100)}%"></div></div>`:''}<div class="course-footer"><span class="tag">${c.is_free?'Gratuito':brl(c.price_cents)}</span>${action(accessible?'Ver aulas':'Detalhes','course',c.id,'btn-sm')}</div></div></div>`;}).join('');}
   function retryState(id){
     const history=essayRetries.filter(row=>row.assignment_id===id);
@@ -123,7 +136,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
     return a.published&&!a.archived_at&&
       (retry.history.length?retry.available:(!a.due_at||new Date(a.due_at)>new Date()));
   }
-  function dashboard(){if(staffRole)return teacherHome();const mine=courses.filter(c=>enrollments.some(e=>e.course_id===c.id&&(!e.valid_until||new Date(e.valid_until)>new Date())));const pending=assignments.filter(a=>assignmentOpen(a)&&!submissions.some(x=>x.assignment_id===a.id&&x.user_id===user.id));return '<section class="hero"><div class="hero-copy"><div class="hero-eyebrow">BONIVERSO · PROF. RAFA BONI</div><h1>Meus estudos</h1><p>Acesse seus cursos e atividades.</p><button type="button" class="bv-teacher-intro" data-online-action="teacher-intro">Conheça o professor Rafael. <span>Clique aqui ›</span></button></div><img class="hero-portrait" src="rafa-boni-cutout.png" alt="Professor Rafael Bonifácio"/></section>'+(pending.length?'<div class="panel section"><h2>Atividades disponíveis ('+pending.length+')</h2>'+pending.map(a=>'<div class="task-row"><div class="task-detail"><strong>'+esc(a.title)+'</strong>'+essayTheme(a)+'<small>'+esc(courses.find(c=>c.id===a.course_id)?.title||'Curso')+' · '+a.max_points+' pontos</small></div>'+action('Enviar redação','assignment',a.id,'btn-sm')+'</div>').join('')+'</div>':'')+'<div class="section-head"><h2>Meus cursos</h2>'+action('Explorar catálogo','nav','courses','btn-sm btn-outline')+'</div><div class="course-grid">'+(cards(mine)||empty('Nenhum curso matriculado','Explore o catálogo ou consulte o professor.'))+'</div>';}
+  function dashboard(){if(staffRole)return teacherHome();const mine=courses.filter(hasEnrollmentOrPlan);const pending=assignments.filter(a=>assignmentOpen(a)&&!submissions.some(x=>x.assignment_id===a.id&&x.user_id===user.id));return '<section class="hero"><div class="hero-copy"><div class="hero-eyebrow">BONIVERSO · PROF. RAFA BONI</div><h1>Meus estudos</h1><p>Acesse seus cursos e atividades.</p><button type="button" class="bv-teacher-intro" data-online-action="teacher-intro">Conheça o professor Rafael. <span>Clique aqui ›</span></button></div><img class="hero-portrait" src="rafa-boni-cutout.png" alt="Professor Rafael Bonifácio"/></section>'+(pending.length?'<div class="panel section"><h2>Atividades disponíveis ('+pending.length+')</h2>'+pending.map(a=>'<div class="task-row"><div class="task-detail"><strong>'+esc(a.title)+'</strong>'+essayTheme(a)+'<small>'+esc(courses.find(c=>c.id===a.course_id)?.title||'Curso')+' · '+a.max_points+' pontos</small></div>'+action('Enviar redação','assignment',a.id,'btn-sm')+'</div>').join('')+'</div>':'')+'<div class="section-head"><h2>Meus cursos</h2>'+action('Explorar catálogo','nav','courses','btn-sm btn-outline')+'</div><div class="course-grid">'+(cards(mine)||empty('Nenhum curso matriculado','Explore o catálogo ou consulte o professor.'))+'</div>';}
   function courseList(){if(courseOnly)return `${pageTitle('courses','Meu curso','Acesse suas aulas e materiais.')}<div class="course-grid section">${cards()||empty('Nenhum curso disponível','Consulte o professor.')}</div>`;return `${pageTitle('courses','Explore seus cursos','As aulas pagas são liberadas somente após autorização segura de acesso.')}<div class="callout gold">As compras online não estão disponíveis nesta versão. Os cursos podem ser cadastrados pelo professor e liberados gratuitamente ou por autorização administrativa.</div><div class="course-grid section">${cards()||empty('Catálogo em preparação','Assim que o professor publicar os cursos, eles aparecerão aqui.')}</div>`;}
   function taskList(){return `${pageTitle('planner','Meu plano de estudos','Planejamento sincronizado com sua conta.')}<div class="two-cols"><div class="panel"><h2 class="section-title">Adicionar tarefa</h2><form id="newTask" class="section">${formRow('O que você vai estudar?','title','','text','required maxlength="150"')}${formRow('Data de conclusão','due_date','','date')}<button class="btn" type="submit">Adicionar ao plano</button></form></div><div class="panel"><h2 class="section-title">Minhas tarefas</h2><div class="section">${tasks.length?tasks.map(t=>`<div class="task-row"><input type="checkbox" aria-label="Concluir tarefa" data-online-action="toggle-task" data-id="${esc(t.id)}" ${t.completed?'checked':''}/><div class="task-detail"><strong>${esc(t.title)}</strong><small>${brDate(t.due_date)}</small></div><button class="mini-delete" data-online-action="delete-task" data-id="${esc(t.id)}" title="Excluir">✕</button></div>`).join(''):empty('Tudo organizado','Adicione a primeira tarefa ao seu plano.')}</div></div></div>`;}
   function essayPage(){if(!staffRole)return pageTitle('essays','Minhas redações','Acompanhe propostas, entregas e correções em um só lugar.')+essayOverview(assignments,submissions,courses,user.id,assignmentOpen,id=>retryState(id).available);const rows=assignments.map(a=>{const mine=submissions.find(x=>x.assignment_id===a.id&&x.user_id===user.id);return `<div class="task-row"><div class="stat-icon rose">${svg('pen')}</div><div class="task-detail"><strong><button type="button" class="bv-title-link" data-online-action="assignment" data-id="${esc(a.id)}">${esc(a.title)} ›</button></strong><small>${brDate(a.due_at)} · ${a.max_points} pontos ${mine?'· Enviada':''} ${staffRole?(a.published?'· Publicada':'· Rascunho'):''}</small></div>${staffRole?action(a.published?'Despublicar':'Publicar','publish-assignment',a.id,'btn-sm btn-outline'):''}${action('Abrir','assignment',a.id,'btn-sm')}</div>`;}).join('');return `${pageTitle('essays','Oficina de redação','Atividades, entregas, notas e devolutivas com registro na sua conta.')}<div class="panel"><h2 class="section-title">Propostas disponíveis</h2><div class="section">${rows||empty('Sem atividades','O professor ainda não publicou uma proposta.')}</div></div>${staffRole?`<div class="panel section"><h2 class="section-title">Publicar uma atividade</h2><form id="newAssignment">${formRow('Título','title','','text','required maxlength="150"')}<div class="form-field"><label>Curso</label><select name="course_id" required>${courses.map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('')}</select></div><div class="form-field"><label>Orientações</label><textarea name="instructions" required maxlength="5000"></textarea></div>${formRow('Prazo','due_at','','datetime-local')}${formRow('Pontuação máxima','max_points','1000','number','min="1" max="1000" required')}<button class="btn" type="submit">Criar atividade (rascunho)</button></form></div>`:''}`;}
