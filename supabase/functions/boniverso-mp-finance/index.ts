@@ -49,8 +49,16 @@ Deno.serve(async req=>{
    if(seller.ok){const u=await seller.json();sellerVerified=String(u.id)==='2943659646'&&u.country_id==='BR';}
   }catch{}
   if(!sellerVerified||token===Deno.env.get('MERCADO_PAGO_TEST_ACCESS_TOKEN'))return closed();
+  // Never unlock a timed-out, conflicting or otherwise ambiguous charge.
+  const declined=async(r:Response,id:string)=>{
+   if(![400,401,403,422].includes(r.status))return false;
+   const failure=await r.json().catch(()=>null);
+   if(!failure||failure.id||failure.payment_id||failure.status==='pending'||failure.status==='approved'||!(failure.error||failure.message||failure.cause))return false;
+   return await rpc('bv_fin_declined',{p_id:id,p_user:user.id})===true;
+  };
   const mp=async(path:string,method='GET',data?:any,id?:string)=>{
    const r=await fetch('https://api.mercadopago.com'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(id?{'X-Idempotency-Key':id}:{})},body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(15000)});
+   if(!r.ok&&method==='POST'&&id&&await declined(r,id))return {declined:true};
    if(!r.ok)throw Error('provider');return r.json();
   };
   const contract=mgmt?await rpc('bv_fin_contract',{p_id:b.id,p_user:user.id}):null;
@@ -61,6 +69,7 @@ Deno.serve(async req=>{
    const id=mgmt?contract.id:await rpc('bv_mp_reserve_checkout_v2',{p_user:user.id,p_plan:b.plan,p_environment:'production',p_price:p.price_cents,p_consent_version:'pix-v1'});
    if(!id)return out({error:'existing'},409);
    const pix=mgmt?await mp('/v1/payments/'+encodeURIComponent(contract.sub.slice(4))):await mp('/v1/payments','POST',{transaction_amount:p.price_cents/100,payment_method_id:'pix',description:'BoniVerso • Acesso mensal '+b.plan,external_reference:id,payer:{email:user.email},date_of_expiration:new Date(Date.now()+3600000).toISOString().replace('Z','+00:00')},id);
+   if(pix.declined===true)return out({status:'declined'});
    if(!/^\d{1,32}$/.test(String(pix.id))||pix.external_reference!==id||pix.live_mode!==true||pix.payment_method_id!=='pix'||String(pix.collector_id)!=='2943659646'||pix.currency_id!=='BRL'||Number(pix.transaction_amount)!==p.price_cents/100||(mgmt&&contract.sub!=='pix_'+pix.id))throw Error('pix');
    if(!mgmt&&await rpc('bv_fin_pix_bind',{p_id:id,p_user:user.id,p_payment:String(pix.id)})!==true)throw Error('bind');
    const data=pix.point_of_interaction?.transaction_data;
@@ -97,7 +106,7 @@ Deno.serve(async req=>{
   if(typeof checkout!=='string')return out({error:'existing_checkout_review_required'},409);
   // Never log or persist card tokens. A timeout is ambiguous: leave reservation pending for manual review, never retry a charge blindly.
   const r=await fetch('https://api.mercadopago.com/preapproval',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','X-Idempotency-Key':checkout},body:JSON.stringify({preapproval_plan_id:p.provider_plan_id,external_reference:checkout,payer_email:user.email,card_token_id:b.card_token_id,status:'authorized',back_url:'https://app.boniverso.com.br/assinaturas.html'}),signal:AbortSignal.timeout(15000)});
-  if(!r.ok)return out({error:'provider_review_required'},409);
+  if(!r.ok)return await declined(r,checkout)?out({status:'declined'}):out({error:'provider_review_required'},409);
   const m=await r.json();
   if(!m.id||String(m.collector_id)!=="2943659646"||m.external_reference!==checkout||m.preapproval_plan_id!==p.provider_plan_id||m.status!=='authorized'||m.auto_recurring?.currency_id!=='BRL'||m.auto_recurring.frequency!==1||m.auto_recurring.frequency_type!=='months'||Math.round(Number(m.auto_recurring.transaction_amount)*100)!==p.price_cents)return out({error:'provider_review_required'},409);
   const linked=await rpc('bv_mp_bind_checkout_v2',{p_id:checkout,p_user:user.id,p_environment:'production',p_provider_id:String(m.id),p_provider_plan:p.provider_plan_id,p_price:p.price_cents});

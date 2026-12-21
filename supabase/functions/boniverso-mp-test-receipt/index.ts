@@ -45,8 +45,8 @@ Deno.serve(async req=>{
      const match=await rpc('bv_mp_record_observation',{p_environment:'test',p_checkout:checkout,p_provider_subscription:subscription,p_provider_plan:sub.preapproval_plan_id,p_resource_kind:'invoice',p_resource_id:String(invoice.id),p_provider_status:invoice.status,p_payment_status:payment.status,p_amount_cents:amount});
      if(match===true)saved=await rpc('bv_mp_apply_cycle_v3',{p_env:'test',p_checkout:checkout,p_sub:subscription,p_plan:sub.preapproval_plan_id,p_amount:amount,p_invoice:String(invoice.id),p_payment:paymentId,p_state:'approved',p_updated:payment.date_last_updated,p_approved:payment.date_approved})===true;
    }
-   invoices.push({saved,invoice:invoice.status,reported:invoice.payment?.status,confirmed:payment?.status,live:payment?.live_mode,approved:payment?.date_approved,refunded:payment?.transaction_amount_refunded});
+   invoices.push({saved,invoice:invoice.status,reported:invoice.payment?.status,confirmed:payment?.status,live:payment?.live_mode,approved:payment?.date_approved,detail:payment?.status_detail,release_status:payment?.money_release_status??null,release_date:payment?.money_release_date??null,release_schema:typeof payment?.money_release_status,refunded:payment?.transaction_amount_refunded});
   }
-  return out({environment:'test',state:sub.status,amount,next:sub.next_payment_date,invoices});
+  return out({environment:'test',state:sub.status,amount,has_card:!!sub.card_id,next:sub.next_payment_date,invoices});
  }catch{return out({error:'unavailable'},502)}
 });

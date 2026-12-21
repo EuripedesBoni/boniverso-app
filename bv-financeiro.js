@@ -96,6 +96,7 @@ async function openPay(c,action){
   try{
    const r=await call(c,action,{consent:true,consent_version:pix?'pix-v1':'monthly-v1',price_cents:price,...extra});
    if(n!==seq)return;if(r.checkout_enabled===false){msg('Vendas ainda fechadas.');return}
+   if(r.status==='declined'){$('card-form').hidden=true;pay.replaceChildren();msg('O Mercado Pago recusou a solicitação. Feche esta janela para revisar os dados ou escolher outra forma de pagamento.');return}
    if(pix)showPix(r);else{$('card-form').hidden=true;pay.replaceChildren();msg(cancel?'Renovação cancelada.':change?'Atualização do cartão aceita.':'Autorização registrada. Aguarde a confirmação do pagamento e a liberação do saldo.')}
   }catch{msg('Resultado não confirmado. Atualize seu financeiro antes de tentar novamente.')}finally{busy=false;$('close').disabled=false}
  }
