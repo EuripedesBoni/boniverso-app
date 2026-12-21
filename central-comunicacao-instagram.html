@@ -1,0 +1,38 @@
+<!doctype html><html lang="pt-BR"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Publicações | BoniVerso</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5fb;color:#132643;font:17px/1.5 system-ui}header{background:#101d38;color:white;padding:20px max(5%,calc(50% - 570px));display:flex;align-items:center;justify-content:space-between}header a{color:#ffdb88;font-weight:700;text-decoration:none}main{width:min(90%,1140px);margin:auto;padding:28px 0}h1{font:700 clamp(28px,5vw,42px) Georgia;margin:0 0 12px}select,button,.save{font:inherit;border:1px solid #bfd0e6;padding:11px 15px;border-radius:12px;background:white;color:#17488a;max-width:100%;cursor:pointer;text-decoration:none;display:inline-block}button{background:#184988;color:white}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px}article,section{padding:18px;background:white;border-radius:18px;margin-bottom:16px}article{text-align:center;margin:0}img,video{display:block;width:100%;height:min(54vh,510px);object-fit:contain;margin:0 auto 14px}textarea{width:100%;font:inherit;height:215px;border:0;color:inherit}small{display:block;margin:12px 0}button,.save{margin:4px}#status{font-weight:600}#copy{margin-left:0}
+</style><header><a href="./index.html">← BoniVerso</a>Administração</header><main><p id="status" role="status">Verificando acesso…</p><div id="panel" hidden><h1>Instagram do BoniVerso</h1>
+<select aria-label="Escolher publicação" id="choice"></select> <a class="save" href="https://www.instagram.com/boniverso.rsb/" rel="noopener noreferrer" target="_blank">@boniverso.rsb ↗</a>
+<p>Copie a legenda e salve as mídias em ordem. No iPad, use Compartilhar para escolher o destino. A publicação é confirmada no Instagram.</p>
+<section id="caption"><label for="legend"><b>Legenda</b></label><textarea readonly id="legend"></textarea><button id="copy">Copiar legenda</button><span role="status" id="note"></span></section><div id="cards"></div></div></main>
+<script src="config.js?v=20261208-current-password"></script><script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.57.2';
+const cfg=window.BONIVERSO_CONFIG, db=createClient(cfg.supabaseUrl,cfg.supabasePublishableKey), $=id=>document.getElementById(id);
+let seq=0,urls=[];
+function clear(){urls.forEach(u=>URL.revokeObjectURL(u));urls=[];$('cards').replaceChildren();$('legend').value='';$('caption').hidden=true;$('note').textContent=''}
+function lock(){seq++;clear();$('panel').hidden=true;$('status').textContent='Acesso exclusivo de administradores. Entre no BoniVerso e confirme a autenticação em duas etapas.'}
+const titles=['Boas-vindas','Professor Rafael','Método Rafa Boni','Aplicativo','Revisão','Correção','Cursos','Planos','Matrículas','Stories','Destaques'];
+titles.forEach((t,i)=>{let k=i<9?'0'+(i+1):t;$('choice').add(new Option(i<9?k+' · '+t:t,k))});
+async function load(){
+ const n=++seq,k=$('choice').value;clear();$('status').textContent='Carregando…';
+ try{
+ const {data,error}=await db.rpc('bv_social_v1',{p_section:k});
+ if(n!==seq)return;if(error){if(error.code==='42501')return lock();throw error}
+ if(!data?.length)throw Error();
+ for(const row of data){
+ const bytes=Uint8Array.from(atob(row.content),x=>x.charCodeAt(0)),ext=row.file.split('.').pop();
+ if(ext==='txt'){$('legend').value=new TextDecoder().decode(bytes);$('caption').hidden=false;continue}
+ const file=new File([bytes],'BoniVerso-'+k+'-'+row.file,{type:({jpg:'image/jpeg',png:'image/png',mp4:'video/mp4'})[ext]}),u=URL.createObjectURL(file);urls.push(u);
+ const card=document.createElement('article'),m=document.createElement(ext==='mp4'?'video':'img'),a=document.createElement('a');
+ m.src=u;m.alt=row.file;m.controls=true;m.playsInline=true;a.href=u;a.download=file.name;a.className='save';a.textContent='Salvar '+row.file;card.append(m,a);
+ if(navigator.canShare?.({files:[file]})){const btn=document.createElement('button');btn.textContent='Compartilhar';btn.onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')$('status').textContent='Use Salvar para baixar o arquivo.'}};card.append(btn)}
+ $('cards').append(card)
+ }
+ $('panel').hidden=false;$('status').textContent=k==='08'?'Confira preços, contrato e checkout antes de divulgar.':'';
+ }catch{if(n===seq){clear();$('status').textContent='Erro ao carregar os arquivos. Recarregue a página.'}}
+}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('legend').value);$('note').textContent='Legenda copiada.'}catch{$('legend').select();$('note').textContent='Toque em Copiar no texto selecionado.'}};
+$('choice').onchange=load;
+db.auth.onAuthStateChange((event,session)=>{if(!session)lock();else if(event!=='INITIAL_SESSION')setTimeout(load,0)});
+window.addEventListener('pagehide',lock);window.addEventListener('pageshow',e=>{if(e.persisted)load()});load();
+</script></html>
