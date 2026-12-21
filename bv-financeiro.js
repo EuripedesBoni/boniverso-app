@@ -57,6 +57,40 @@ async function signatureForm(c,price,pix,n,annual){
  msg('Confira seu nome completo e marque as declarações aplicáveis.');modal.scrollTop=0;return null}
  return {name:name.value.trim(),link:row.link,accept:true,notice:true,responsible:guardian.checked,version,hash,plan:c.plan,price, ...(annual?{fidelity12:true,feePercent:10,installments:12,unit:price/12,interestFree:true}:{}),method:annual?'annual12-v1':pix?'pix-v1':'monthly-v1'}};
 }
+function reviewAnnual(a,c,own){
+ if(c.review){
+  el(a,'strong','Revisão registrada em '+date(c.review.time));
+  el(a,'p','Multa de '+money(c.review.fee)+' • Devolução definida em '+money(c.review.refund)+'. O registro não comprova o estorno. Consulte o pagamento e a fatura.');
+  return;
+ }
+ if(own||!admin||!page.admin||!c.quote||c.manage||c.method!=='annual12-v1')return;
+ const panel=el(a,'details');el(panel,'summary','Revisar cancelamento anual');
+ el(panel,'p','Confira o pagamento, a data original do pedido e eventuais falhas do serviço. Registrar a decisão não movimenta dinheiro.');
+ const label=el(panel,'label','Motivo da decisão'),mode=el(label,'select');
+ for(const [k,v] of [['','Escolha uma opção'],['full','Restituição integral'],['waiver','Saldo proporcional sem multa'],['voluntary','Saída por conveniência']])el(mode,'option',v).value=k;
+ const fee=input(panel,'Multa em reais','text');fee.inputMode='decimal';
+ const note=input(panel,'Justificativa interna, sem dados pessoais','text');note.maxLength=400;
+ const result=el(panel,'p');result.setAttribute('aria-live','polite');
+ const amount=()=>/^\d{1,4}([.,]\d{1,2})?$/.test(fee.value)?Math.round(Number(fee.value.replace(',','.'))*100):-1;
+ const limit=()=>mode.value==='voluntary'?c.quote.maxFee:0;
+ const calc=()=>{
+  const n=amount();
+  if(!mode.value||n<0||n>limit()){result.textContent='Escolha o motivo e informe uma multa entre zero e '+money(limit())+'.';return false}
+  result.textContent='Multa de '+money(n)+' • Devolução de '+money((mode.value==='full'?c.price:c.quote.balance)-n);return true
+ };
+ mode.onchange=()=>{fee.value='0,00';fee.disabled=!limit();calc()};fee.oninput=calc;mode.onchange();
+ const submit=btn(panel,'Registrar decisão',async()=>{
+  if(!calc())return;
+  if(note.value.trim().length<10){result.textContent='Justifique a decisão com pelo menos 10 caracteres.';return}
+  if(!confirm(result.textContent+'. Registrar a decisão definitiva sem emitir o estorno?'))return;
+  submit.disabled=true;
+  try{
+   const {data,error}=await db.rpc('bv_review_annual_v3',{p_id:c.id,p_reason:mode.value,p_note:note.value.trim(),p_fee:amount()});
+   if(error||data!==true)throw Error();
+   await load();
+  }catch{result.textContent='Decisão não confirmada. Atualize o painel e confira a autenticação e o pagamento.';submit.disabled=false}
+ });
+}
 function agreementTools(a,c,own){
  if(!c.signed)return;
  if(c.student)el(a,'p','Estudante • '+c.student);
@@ -72,8 +106,8 @@ function agreementTools(a,c,own){
  },'alt');
  const quote=c.quote;
  const preview=quote?'Saldo dos dias restantes de '+money(quote.balance)+(quote.maxFee?' • Multa estimada por saída voluntária de '+money(quote.maxFee)+' • Devolução estimada de '+money(quote.net)+'. Sem multa em caso de falha da Alpha ou isenção legal.':'. Sem multa.'):'';
- if(preview&&(own||c.withdrawal))el(a,'p',preview+' A equipe confere o motivo e eventuais estornos antes de aplicar qualquer desconto.');
- if(c.withdrawal){el(a,'p','Pedido de devolução em '+date(c.requested)+' • Protocolo '+c.withdrawal,'wait');return}
+ if(!c.review&&preview&&(own||c.withdrawal))el(a,'p',preview+' A equipe confere o motivo e eventuais estornos antes de aplicar qualquer desconto.');
+ if(c.withdrawal){el(a,'p','Pedido de devolução em '+date(c.requested)+' • Protocolo '+c.withdrawal,'wait');reviewAnnual(a,c,own);return}
  if(own&&c.manage&&c.state!=='failed'){
  btn(a,c.method==='annual12-v1'?'Cancelar plano anual e solicitar reembolso':'Solicitar arrependimento e reembolso',async ev=>{
  if(!confirm(c.method==='annual12-v1'?'Encerrar o acesso anual agora? Devolução integral no prazo de arrependimento. '+(preview||'A equipe verificará o pagamento e as condições do contrato assinado.'):'Registrar a desistência da contratação e solicitar a devolução do valor? A equipe verificará os prazos e o pagamento.'))return;
@@ -125,7 +159,7 @@ function render(){
   const search=el(s,'input');search.placeholder='Buscar por nome';search.type='search';search.setAttribute('aria-label',search.placeholder);
   const list=el(s,'div');
   search.oninput=()=>{list.replaceChildren();for(const u of page.students.filter(u=>!u.own||u.contracts||u.courses).filter(u=>u.name.toLowerCase().includes(search.value.toLowerCase()))){
-   const d=el(list,'details');el(d,'summary',u.name+' · '+(u.contracts?.length?state(u.contracts[0]):'Sem cobrança vinculada'));profile(d,u,false);
+   const d=el(list,'details');el(d,'summary',u.name+(u.contracts?.some(c=>c.withdrawal&&c.method==='annual12-v1'&&!c.review)?' · Cancelamento a revisar':'')+' · '+(u.contracts?.length?state(u.contracts[0]):'Sem cobrança vinculada'));profile(d,u,false);
   }if(!list.children.length)el(list,'p','Nenhum aluno encontrado.')};search.oninput();return;
  }
  const u=page.students.find(x=>x.own);if(!u)throw Error('profile');
@@ -133,7 +167,7 @@ function render(){
  {
   const p=el(content,'section');el(p,'h2','Contratar ou renovar');
   el(p,'p','O Pix vale por um mês e exige novo pagamento ao vencer. O cartão mensal renova automaticamente com autorização. No crédito anual, economize R$ 120, sem renovação automática. Fidelização anual de 12 meses. Após os sete dias de arrependimento, a saída por conveniência pode gerar multa de 10% sobre o saldo dos dias restantes. Mantém-se o desconto. Não há multa por falha da Alpha. O acesso começa quando o saldo é liberado pelo Mercado Pago.');
-  if(!page.legal_ready)el(p,'p','Contratações fechadas. Consulte as condições em revisão antes do lançamento.','wait');
+  if(!page.legal_ready||!page.sales_ready)el(p,'p','Vendas fechadas. Consulte o contrato antes do lançamento.','wait');
   const grid=el(p,'div',null,'plans');
   for(const plan of Object.keys(names)){
    const a=el(grid,'article');el(a,'h3',names[plan]);const monthly={basic:4990,plus:5990,prime:8990}[plan],unit=monthly-1000;
@@ -206,7 +240,7 @@ async function openPay(c,action){
  try{
   if(action==='resumePix'){const r=await call(c,action);if(n===seq)showPix(r);return}
   if(cancel){msg('Interromper as próximas cobranças de '+money(c.price)+'? O período já pago será preservado.');btn(pay,'Confirmar cancelamento',e=>{e.target.disabled=true;send(c.price)},'danger');return}
-  if(!change&&!page.legal_ready){msg('Contratações ainda fechadas. Nenhuma cobrança foi criada.');linkTo(pay,'Consultar contrato e políticas','./contrato.html');return}
+  if(!change&&(!page.legal_ready||!page.sales_ready)){msg('Contratações ainda fechadas. Nenhuma cobrança foi criada.');linkTo(pay,'Consultar contrato e políticas','./contrato.html');return}
   const r=await call(c,annual?'annualConfig':change?'cardConfig':'config');if(n!==seq)return;
   if(!r.public_key){msg('As vendas ainda estão fechadas. Nenhuma cobrança foi criada.');return}
   const price=r.price_cents;$('title').textContent+=' · '+money(price);

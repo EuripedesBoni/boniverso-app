@@ -9,6 +9,7 @@ begin
  sig:=jsonb_build_object('name','Responsável Teste','link',l,'price',47880,'plan','basic','method','annual12-v1','version','BV-2026-12-20.3','hash','82c782a9384935f8161469b3e0645df2396d7b97b023b61da40fbac92defe781','notice',true,'accept',true,'responsible',true,'installments',12,'interestFree',true,'unit',3990,'fidelity12',true,'feePercent',10);
  update private.bv_mp_plan_mapping set checkout_enabled=true where environment='production' and plan_id='basic';
  update public.plans set is_active=true where id='basic';
+ update private.bv_terms_v1 set active=false where version='BV-2026-12-20.3';
  for k in 1..12 loop
  if k=2 then update private.bv_terms_v1 set active=true where version='BV-2026-12-20.3';end if;
  fail:=false;
@@ -34,6 +35,10 @@ if private.bv_annual_refund(47880,'2026-01-01 12:00Z','2026-07-05 12:00Z')<>2361
  perform public.bv_fin_dashboard();
  perform public.bv_withdraw_v1(cid);
  if public.bv_withdraw_v1(cid) is null then raise exception 'withdraw';end if;
+begin
+ perform public.bv_review_annual_v3(cid,'voluntary',100,'Teste de permissões');
+ raise exception 'unexpected access';
+ exception when others then if sqlerrm<>'admin_required' then raise;end if;end;
 end $test$;
 select 'passed' result;
 rollback;
