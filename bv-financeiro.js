@@ -14,7 +14,7 @@ function state(c){
  if(c.until&&new Date(c.until)<=new Date())return 'Acesso pago encerrado';
  return statuses[c.payments?.[0]?.state]||statuses[c.state]||'Em análise';
 }
-const version='BV-2026-12-20.2',hash='59ab699a50e84ddef2759a2eb533a0e31837d06cb7ec66ee445b76b1cb7fd4f1';
+const version='BV-2026-12-20.3',hash='82c782a9384935f8161469b3e0645df2396d7b97b023b61da40fbac92defe781';
 const support='institutoalpha.go@gmail.com';
 function linkTo(root,label,path){const a=el(root,'a',label);a.href=path;a.target='_blank';a.rel='noopener noreferrer';return a}
 function check(root,text){const label=el(root,'label',null,'consent');const box=el(label,'input');box.type='checkbox';el(label,'span',text);return box}
@@ -38,23 +38,24 @@ async function signatureForm(c,price,pix,n,annual){
  const {data,error}=await db.rpc('bv_legal_choices_v1');if(n!==seq)return;
  if(error||!data?.length){msg('É necessário validar a maioridade e, se houver menor, o vínculo do responsável. Fale com '+support+'. Não envie documentos por e-mail.');return}
  msg('Revise o pedido antes de assinar. Você pode corrigir os dados ou fechar sem contratar.');
- el(pay,'strong',names[c.plan]+' · '+money(price)+(annual?' • 12 × '+money(price/12)+' sem juros, 12 meses sem renovação automática. Cancelamento proporcional sem multa após o prazo de arrependimento.':pix?' • um mês, sem renovação automática':' • cobrança mensal automática até cancelar'));
- el(pay,'p','O período contratado começa após a liberação do saldo. Sem multa de saída. Você pode desistir em sete dias e solicitar restituição integral.');
+ el(pay,'strong',names[c.plan]+' · '+money(price)+(annual?' • 12 × '+money(price/12)+' sem juros, 12 meses sem renovação automática. Fidelização de 12 meses.':pix?' • um mês, sem renovação automática':' • cobrança mensal automática até cancelar'));
+ el(pay,'p','O período contratado começa após a liberação do saldo. Você pode desistir em sete dias e solicitar restituição integral.');
  el(pay,'p','Alpha Assessoria Educacional • CNPJ 27.532.492/0001-12 • '+support);
  const choice=el(el(pay,'label','Estudante beneficiário'),'select');
  for(const item of data)el(choice,'option',item.name+(item.kind==='adult'?' • minha conta':' • menor sob minha responsabilidade')).value=item.link;
  const name=input(pay,'Seu nome completo para assinar','text');name.maxLength=150;name.autocomplete='name';
  el(pay,'p','Conta verificada • '+session.user.email);
  linkTo(pay,'Ler ou imprimir os quatro documentos • '+version,'./contrato.html');
+ const fidelity=annual?check(pay,'Aceito a fidelização de 12 meses em troca de R$ 120 de desconto. Após os sete dias de arrependimento, se eu cancelar por conveniência, a multa será de 10% sobre o saldo dos dias restantes. O desconto é mantido. Não há multa por falha da Alpha. Consultei a cláusula 2.3.'):null;
  const accept=check(pay,'Li e aceito o contrato, a oferta e a política de cancelamento. Confirmo minha assinatura eletrônica simples.');
  const notice=check(pay,'Li o aviso de privacidade. Esta ciência não autoriza publicidade nem divulgação de imagem.');
  const guardian=check(pay,'Li a política de menores. Sou responsável legal pelo estudante e assumo os pagamentos em meu nome.');
- choice.onchange=()=>{guardian.parentNode.hidden=data[choice.selectedIndex].kind==='adult';guardian.checked=accept.checked=notice.checked=false};choice.onchange();
- name.oninput=()=>{accept.checked=false};
+ choice.onchange=()=>{if(fidelity)fidelity.checked=false;guardian.parentNode.hidden=data[choice.selectedIndex].kind==='adult';guardian.checked=accept.checked=notice.checked=false};choice.onchange();
+ name.oninput=()=>{if(fidelity)fidelity.checked=false;accept.checked=false};
  return ()=>{const row=data[choice.selectedIndex];
- if(!row||name.value.trim().length<5||!name.value.trim().includes(' ')||!accept.checked||!notice.checked||(row.kind!=='adult'&&!guardian.checked)){
+ if((annual&&!fidelity.checked)||!row||name.value.trim().length<5||!name.value.trim().includes(' ')||!accept.checked||!notice.checked||(row.kind!=='adult'&&!guardian.checked)){
  msg('Confira seu nome completo e marque as declarações aplicáveis.');modal.scrollTop=0;return null}
- return {name:name.value.trim(),link:row.link,accept:true,notice:true,responsible:guardian.checked,version,hash,plan:c.plan,price, ...(annual?{installments:12,unit:price/12,interestFree:true}:{}),method:annual?'annual12-v1':pix?'pix-v1':'monthly-v1'}};
+ return {name:name.value.trim(),link:row.link,accept:true,notice:true,responsible:guardian.checked,version,hash,plan:c.plan,price, ...(annual?{fidelity12:true,feePercent:10,installments:12,unit:price/12,interestFree:true}:{}),method:annual?'annual12-v1':pix?'pix-v1':'monthly-v1'}};
 }
 function agreementTools(a,c,own){
  if(!c.signed)return;
@@ -64,15 +65,18 @@ function agreementTools(a,c,own){
  const {data,error}=await db.rpc('bv_signed_copy_v1',{p_id:c.id});if(ticket!==seq||!modal.open)return;
  if(error||!data){msg('Não foi possível consultar o contrato.');return}
  const e=data.evidence;
- const text=['BoniVerso • Comprovante de assinatura eletrônica simples','Pedido '+e.order,'Contratante • '+e.name+' • '+e.email,'Estudante • '+e.beneficiary,'Plano • '+names[e.plan]+' • '+money(e.amount)+(e.installments===12?' • crédito anual em 12 × '+money(e.amount/12)+' sem juros, sem renovação automática':e.recurring?' • cartão mensal autorizado':' • Pix mensal sem recorrência'),'Assinado em '+date(e.time)+' (Brasília)','Aceite do contrato e cancelamento, ciência de privacidade'+(e.guardian?' e declaração de responsabilidade legal.':'.'),'Versão '+e.version,'SHA-256 dos termos '+e.terms_hash,'SHA-256 do registro '+data.fingerprint,data.body].join('\n\n');
+ const text=['BoniVerso • Comprovante de assinatura eletrônica simples','Pedido '+e.order,'Contratante • '+e.name+' • '+e.email,'Estudante • '+e.beneficiary,'Plano • '+names[e.plan]+' • '+money(e.amount)+(e.installments===12?' • crédito anual em 12 × '+money(e.amount/12)+' sem juros, sem renovação automática':e.recurring?' • cartão mensal autorizado':' • Pix mensal sem recorrência'),'Assinado em '+date(e.time)+' (Brasília)','Aceite do contrato e cancelamento, ciência de privacidade'+(e.guardian?' e declaração de responsabilidade legal.':'.'),...(e.fidelity12?['Aceite específico de fidelização por 12 meses e multa de 10% sobre o saldo restante nas condições da cláusula 2.3.']:[]),'Versão '+e.version,'SHA-256 dos termos '+e.terms_hash,'SHA-256 do registro '+data.fingerprint,data.body].join('\n\n');
  msg('Guarde uma cópia em local seguro.');
  btn(pay,'Salvar cópia em texto',()=>{const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const l=document.createElement('a');l.href=url;l.download='BoniVerso-'+c.id+'.txt';l.click();setTimeout(()=>URL.revokeObjectURL(url),30000)});
  el(pay,'div',text).style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin-top:15px';
  },'alt');
- if(c.withdrawal){if(Number.isInteger(c.estimate))el(a,'p','Estimativa para conferência pela equipe • '+money(c.estimate)+'. Sujeita à confirmação do pagamento e de estornos anteriores.');el(a,'p','Pedido de devolução em '+date(c.requested)+' • Protocolo '+c.withdrawal,'wait');return}
+ const quote=c.quote;
+ const preview=quote?'Saldo dos dias restantes de '+money(quote.balance)+(quote.maxFee?' • Multa estimada por saída voluntária de '+money(quote.maxFee)+' • Devolução estimada de '+money(quote.net)+'. Sem multa em caso de falha da Alpha ou isenção legal.':'. Sem multa.'):'';
+ if(preview&&(own||c.withdrawal))el(a,'p',preview+' A equipe confere o motivo e eventuais estornos antes de aplicar qualquer desconto.');
+ if(c.withdrawal){el(a,'p','Pedido de devolução em '+date(c.requested)+' • Protocolo '+c.withdrawal,'wait');return}
  if(own&&c.manage&&c.state!=='failed'){
  btn(a,c.method==='annual12-v1'?'Cancelar plano anual e solicitar reembolso':'Solicitar arrependimento e reembolso',async ev=>{
- if(!confirm(c.method==='annual12-v1'?'Encerrar o acesso anual agora? Devolução integral no prazo de arrependimento ou proporcional aos dias restantes, sem multa e com desconto mantido.':'Registrar a desistência da contratação e solicitar a devolução do valor? A equipe verificará os prazos e o pagamento.'))return;
+ if(!confirm(c.method==='annual12-v1'?'Encerrar o acesso anual agora? Devolução integral no prazo de arrependimento. '+(preview||'A equipe verificará o pagamento e as condições do contrato assinado.'):'Registrar a desistência da contratação e solicitar a devolução do valor? A equipe verificará os prazos e o pagamento.'))return;
  ev.target.disabled=true;
  const {data,error}=await db.rpc('bv_withdraw_v1',{p_id:c.id});
  if(error||!data){ev.target.disabled=false;alert('Não foi possível registrar. Escreva para '+support+' e guarde a mensagem.');return}
@@ -128,13 +132,13 @@ function render(){
  const s=el(content,'section');el(s,'h2','Assinatura e vencimento');profile(s,u,true);
  {
   const p=el(content,'section');el(p,'h2','Contratar ou renovar');
-  el(p,'p','O Pix vale por um mês e exige novo pagamento ao vencer. O cartão mensal renova automaticamente com autorização. No crédito anual, economize R$ 120 em 12 meses, sem renovação automática. O acesso começa quando o saldo é liberado pelo Mercado Pago.');
+  el(p,'p','O Pix vale por um mês e exige novo pagamento ao vencer. O cartão mensal renova automaticamente com autorização. No crédito anual, economize R$ 120, sem renovação automática. Fidelização anual de 12 meses. Após os sete dias de arrependimento, a saída por conveniência pode gerar multa de 10% sobre o saldo dos dias restantes. Mantém-se o desconto. Não há multa por falha da Alpha. O acesso começa quando o saldo é liberado pelo Mercado Pago.');
   if(!page.legal_ready)el(p,'p','Contratações fechadas. Consulte as condições em revisão antes do lançamento.','wait');
   const grid=el(p,'div',null,'plans');
   for(const plan of Object.keys(names)){
    const a=el(grid,'article');el(a,'h3',names[plan]);const monthly={basic:4990,plus:5990,prime:8990}[plan],unit=monthly-1000;
    el(a,'p',{basic:'ENEM • 4 aulas ao vivo por mês, cinco competências, repertórios e correções revisadas.',plus:'Vestibulares e concursos • 2 aulas ao vivo por mês, gêneros textuais, argumentação e correções revisadas.',prime:'Todos os cursos comerciais do catálogo Premium • 6 aulas coletivas e 1 individual por mês, prioridade nas correções e plano de estudos personalizado.'}[plan]);
-   el(a,'strong','Mensal • '+money(monthly));el(a,'p','Anual • 12 × '+money(unit)+' sem juros. Total de '+money(12*unit)+'.');
+   el(a,'strong','Mensal • '+money(monthly));el(a,'p','Anual com fidelização • 12 × '+money(unit)+' sem juros. Total de '+money(12*unit)+'.');
    btn(a,'Pix mensal',()=>openPay({plan},'pix'));btn(a,'Cartão mensal',()=>openPay({plan},'subscribe'),'alt');btn(a,'Crédito anual em 12×',()=>openPay({plan},'annual'));
   }
  }
