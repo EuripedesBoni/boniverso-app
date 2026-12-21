@@ -1,3 +1,24 @@
+function pixOrder(reference:string,price:number,payer:{email:string,first_name?:string}){
+ const amount=(price/100).toFixed(2);
+ return {type:'online',external_reference:reference,total_amount:amount,payer,
+  transactions:{payments:[{amount,expiration_time:'PT1H',payment_method:{id:'pix',type:'bank_transfer'}}]}};
+}
+function validateOrder(order:any,reference:string,price:number){
+ const items=order?.transactions?.payments;
+ if(!order?.id||order.external_reference!==reference||Number(order.total_amount)!==price/100||
+    !Array.isArray(items)||items.length!==1||items[0]?.payment_method?.id!=='pix'||Number(items[0].amount)!==price/100)throw Error('pix_order_mismatch');
+ return items[0].payment_method;
+}
+async function findPix(get:(path:string)=>Promise<any>,ref:string,price:number,seller:string){
+ const result=await get('/v1/payments/search?external_reference='+encodeURIComponent(ref));
+ const matches=result.results?.filter((x:any)=>x.external_reference===ref);
+ if(!matches?.length)return null;
+ if(matches.length!==1||!/^\d{1,32}$/.test(String(matches[0].id)))throw Error('ambiguous_pix');
+ const p=await get('/v1/payments/'+matches[0].id);
+ if(String(p.id)!==String(matches[0].id)||p.external_reference!==ref||p.payment_method_id!=='pix'||String(p.collector_id)!==seller||
+   p.currency_id!=='BRL'||Number(p.transaction_amount)!==price/100)throw Error('pix_mismatch');
+ return p;
+}
 // Subscription checkout. Sales require both the operator switch and an active mapped plan.
 const origins=new Set(['https://app.boniverso.com.br','https://euripedesboni.github.io']);
 Deno.serve(async req=>{
@@ -53,7 +74,7 @@ Deno.serve(async req=>{
   const declined=async(r:Response,id:string)=>{
    if(![400,401,403,422].includes(r.status))return false;
    const failure=await r.json().catch(()=>null);
-   if(!failure||failure.id||failure.payment_id||failure.status==='pending'||failure.status==='approved'||!(failure.error||failure.message||failure.cause))return false;
+   if(!failure||failure.id||failure.payment_id||failure.status==='pending'||failure.status==='approved'||!(failure.error||failure.message||failure.cause||failure.errors?.length))return false;
    return await rpc('bv_fin_declined',{p_id:id,p_user:user.id})===true;
   };
   const mp=async(path:string,method='GET',data?:any,id?:string)=>{
@@ -68,8 +89,20 @@ Deno.serve(async req=>{
    if(!mgmt&&(b.consent!==true||b.price_cents!==p.price_cents||b.consent_version!=='pix-v1'))return out({error:'consent'},400);
    const id=mgmt?contract.id:await rpc('bv_mp_reserve_checkout_v2',{p_user:user.id,p_plan:b.plan,p_environment:'production',p_price:p.price_cents,p_consent_version:'pix-v1'});
    if(!id)return out({error:'existing'},409);
-   const pix=mgmt?await mp('/v1/payments/'+encodeURIComponent(contract.sub.slice(4))):await mp('/v1/payments','POST',{transaction_amount:p.price_cents/100,payment_method_id:'pix',description:'BoniVerso • Acesso mensal '+b.plan,external_reference:id,payer:{email:user.email},date_of_expiration:new Date(Date.now()+3600000).toISOString().replace('Z','+00:00')},id);
-   if(pix.declined===true)return out({status:'declined'});
+   let pix;
+   if(mgmt){
+    pix=await mp('/v1/payments/'+encodeURIComponent(contract.sub.slice(4)));
+   }else{
+    const order=await mp('/v1/orders','POST',pixOrder(id,p.price_cents,{email:user.email}),id);
+    if(order.declined===true)return out({status:'declined'});
+    const method=validateOrder(order,id,p.price_cents);
+    pix=await findPix(mp,id,p.price_cents,'2943659646');
+    // Search indexing can lag creation. The scheduled reconciler can only read and bind.
+    if(!pix)return out({status:'indexing'});
+    if(pix.status==='pending'&&!pix.point_of_interaction?.transaction_data?.qr_code){
+     pix.point_of_interaction={transaction_data:method};
+    }
+   }
    if(!/^\d{1,32}$/.test(String(pix.id))||pix.external_reference!==id||pix.live_mode!==true||pix.payment_method_id!=='pix'||String(pix.collector_id)!=='2943659646'||pix.currency_id!=='BRL'||Number(pix.transaction_amount)!==p.price_cents/100||(mgmt&&contract.sub!=='pix_'+pix.id))throw Error('pix');
    if(!mgmt&&await rpc('bv_fin_pix_bind',{p_id:id,p_user:user.id,p_payment:String(pix.id)})!==true)throw Error('bind');
    const data=pix.point_of_interaction?.transaction_data;

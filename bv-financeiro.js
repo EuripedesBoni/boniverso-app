@@ -79,7 +79,7 @@ async function call(c,action,extra={}){
  if(error||!data)throw Error();return data;
 }
 function showPix(r){
- pay.replaceChildren();if(!r.code){msg('Pagamento em conferência. Feche e atualize para consultar o resultado.');return}
+ pay.replaceChildren();if(r.status==='indexing'){msg('Pedido registrado. Aguarde alguns minutos e atualize o Financeiro para consultar o Pix. Não gere outro pedido.');return}if(!r.code){msg('Pagamento em conferência. Feche e atualize para consultar o resultado.');return}
  msg('Confira o valor e o destinatário no banco antes de pagar. Código válido até '+date(r.expiry)+'.');
  if(r.qr){const img=el(pay,'img');img.alt='QR Code Pix';img.src='data:image/png;base64,'+r.qr}
  const field=el(pay,'textarea');field.readOnly=true;field.value=r.code;field.setAttribute('aria-label','Pix Copia e Cola');

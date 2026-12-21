@@ -1,3 +1,13 @@
+async function findPix(get:(path:string)=>Promise<any>,ref:string,price:number,seller:string){
+ const result=await get('/v1/payments/search?external_reference='+encodeURIComponent(ref));
+ const matches=result.results?.filter((x:any)=>x.external_reference===ref);
+ if(!matches?.length)return null;
+ if(matches.length!==1||!/^\d{1,32}$/.test(String(matches[0].id)))throw Error('ambiguous_pix');
+ const p=await get('/v1/payments/'+matches[0].id);
+ if(String(p.id)!==String(matches[0].id)||p.external_reference!==ref||p.payment_method_id!=='pix'||String(p.collector_id)!==seller||
+   p.currency_id!=='BRL'||Number(p.transaction_amount)!==price/100)throw Error('pix_mismatch');
+ return p;
+}
 // Reconcile signed events against provider records. No payment creation.
 const out=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const uuid=(x:unknown)=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
@@ -39,6 +49,14 @@ Deno.serve(async req=>{
      const state=payment.status==='approved'?(refunded>0?'refunded':ready?'approved':'pending'):['refunded','charged_back','cancelled','rejected','in_mediation'].includes(payment.status)?payment.status:'pending';
      return await rpc('bv_fin_record',{p_checkout:checkout,p_sub:sub,p_plan:plan,p_amount:amount,p_invoice:invoice,p_payment:String(payment.id),p_state:state,p_updated:payment.date_last_updated,p_approved:payment.date_approved??null,p_release:state==='approved'?new Date(Math.max(approved,release)).toISOString():null})===true;
     };
+    if(job.scheduled===true&&job.environment==='production'&&job.topic==='pix_lookup'){
+      if(!uuid(job.resource_id)||!uuid(job.owner)||!Number.isInteger(job.price))throw Error('lookup');
+      const found=await findPix(get,job.resource_id,job.price,'2943659646');
+      if(!found||found.live_mode!==true)throw Error('not_indexed');
+      if(await rpc('bv_fin_pix_bind',{p_id:job.resource_id,p_user:job.owner,p_payment:String(found.id)})!==true)throw Error('bind');
+      job.topic='payment';
+      job.resource_id=String(found.id);
+    }
     let handled=false;
     if(job.environment==='production'&&job.topic==='payment'){
      const pix=await get('/v1/payments/'+encodeURIComponent(job.resource_id));
