@@ -1,3 +1,15 @@
+function annualMatches(p:any,ref:string,price:number){
+ return /^\d{1,32}$/.test(String(p.id))&&p.external_reference===ref&&p.live_mode===true&&String(p.collector_id)==='2943659646'&&
+ p.currency_id==='BRL'&&p.payment_type_id==='credit_card'&&Number(p.transaction_amount)===price/100&&Number(p.installments)===12&&
+ Number(p.transaction_details?.total_paid_amount)===price/100&&Number(p.transaction_details?.installment_amount)===price/1200;
+}
+async function annualPayment(get:(path:string)=>Promise<any>,ref:string){
+ const result=await get('/v1/payments/search?external_reference='+encodeURIComponent(ref));
+ const matches=result.results?.filter((x:any)=>x.external_reference===ref);
+ if(matches?.length!==1||!/^\d{1,32}$/.test(String(matches[0].id)))return null;
+ const p=await get('/v1/payments/'+matches[0].id);
+ return String(p.id)===String(matches[0].id)?p:null;
+}
 async function findPix(get:(path:string)=>Promise<any>,ref:string,price:number,seller:string){
  const result=await get('/v1/payments/search?external_reference='+encodeURIComponent(ref));
  const matches=result.results?.filter((x:any)=>x.external_reference===ref);
@@ -57,9 +69,24 @@ Deno.serve(async req=>{
       job.topic='payment';
       job.resource_id=String(found.id);
     }
+    if(job.scheduled===true&&job.environment==='production'&&job.topic==='annual_lookup'){
+     if(!uuid(job.resource_id)||!uuid(job.owner)||!Number.isInteger(job.price))throw Error('lookup');
+     const found=await annualPayment(get,job.resource_id);
+     if(!found||!annualMatches(found,job.resource_id,job.price))throw Error('review');
+     if(await rpc('bv_fin_annual_bind',{p_id:job.resource_id,p_user:job.owner,p_payment:String(found.id)})!==true)throw Error('bind');
+     job.topic='payment';job.resource_id=String(found.id);
+    }
     let handled=false;
     if(job.environment==='production'&&job.topic==='payment'){
      const pix=await get('/v1/payments/'+encodeURIComponent(job.resource_id));
+     if(pix.payment_type_id==='credit_card'&&uuid(pix.external_reference)){
+      const i=await rpc('bv_fin_contract',{p_id:pix.external_reference,p_user:null});
+      if(i?.kind==='annual12-v1'){
+       if(String(pix.id)!==job.resource_id||i.sub!=='annual_'+job.resource_id||!Number.isFinite(Date.parse(pix.date_last_updated))||
+          !annualMatches(pix,i.id,i.price))throw Error('annual_contract');
+       ok=await settle(pix,i.id,i.sub,i.plan,i.sub,i.price);handled=true;
+      }
+     }
      if(pix.payment_method_id==='pix'){
       if(!uuid(pix.external_reference)||String(pix.id)!==job.resource_id||pix.live_mode!==true||String(pix.collector_id)!=='2943659646'||pix.currency_id!=='BRL'||!Number.isFinite(Date.parse(pix.date_last_updated)))throw Error('pix');
       const i=await rpc('bv_fin_contract',{p_id:pix.external_reference,p_user:null});
@@ -124,7 +151,7 @@ Deno.serve(async req=>{
     for(const row of await rpc('bv_fin_receipts')){
      try{
       const value=(row.price/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-      const textContent=['BoniVerso • Recibo de pagamento','Pagamento confirmado para '+row.plan+'.','Valor recebido de '+value+' por '+(row.method==='pix-v1'?'Pix':'cartão')+'.','Pagamento em '+fmt(row.paid)+'. Acesso válido até '+fmt(row.until)+' (horário de Brasília).','Recibo '+row.receipt,row.method==='pix-v1'?'Para renovar, faça um novo Pix no vencimento.':'Gerencie sua renovação automática no Financeiro.','https://app.boniverso.com.br/financeiro.html'].join('\n\n');
+      const textContent=['BoniVerso • Recibo de pagamento','Pagamento confirmado para '+row.plan+'.','Valor recebido de '+value+' por '+(row.method==='pix-v1'?'Pix':'cartão')+'.','Pagamento em '+fmt(row.paid)+'. Acesso válido até '+fmt(row.until)+' (horário de Brasília).','Recibo '+row.receipt,row.method==='annual12-v1'?'Crédito anual em 12 × '+(row.price/1200).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+' sem juros. Sem renovação automática.':row.method==='pix-v1'?'Para renovar, faça um novo Pix no vencimento.':'Gerencie sua renovação automática no Financeiro.','https://app.boniverso.com.br/financeiro.html'].join('\n\n');
       const sent=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':brevo,'Content-Type':'application/json'},body:JSON.stringify({sender:{name:'BoniVerso',email:sender.email},to:[{email:row.email}],subject:'BoniVerso | Pagamento confirmado e recibo',textContent,headers:{idempotencyKey:row.receipt}}),signal:AbortSignal.timeout(10000)});
       if(sent.ok)await rpc('bv_fin_delivered',{p_receipt:row.receipt});
      }catch{/* Retry from the private queue. */}

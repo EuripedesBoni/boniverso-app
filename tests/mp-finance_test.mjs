@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
-let handler,code=401,unlocked=0,owns=true,changed=0;
-globalThis.Deno={serve:fn=>handler=fn,env:{get:k=>k==='BV_MP_SALES_ENABLED'?'true':k==='SUPABASE_URL'?'https://mock.invalid':k}};
+let captures=0,handler,code=401,unlocked=0,owns=true,changed=0;
+globalThis.Deno={serve:fn=>handler=fn,env:{get:k=>k==='MERCADO_PAGO_PROD_PUBLIC_KEY'?'APP_USR-'+id:k==='BV_MP_ANNUAL_ENABLED'||k==='BV_MP_SALES_ENABLED'?'true':k==='SUPABASE_URL'?'https://mock.invalid':k}};
 const id='12345678-1234-4234-9234-123456789012';
 globalThis.fetch=async(url,opts)=>{
  const key=url.split('/').pop();
  if(key.startsWith('search?'))return Response.json({results:code===202?[]:[{id:987,external_reference:id}]});
+ if(key==='capture'){captures++;return Response.json({id:'order123',status:'processed'})}
+ if(key==='bv_fin_annual_bind')return Response.json(true);
+ if(key==='987'&&code>=801)return Response.json({id:987,external_reference:id,live_mode:true,collector_id:2943659646,payment_type_id:'credit_card',payment_method_id:'visa',currency_id:'BRL',status:'authorized',transaction_amount:478.8,installments:code===803?11:12,transaction_details:{total_paid_amount:code===802?479:478.8,installment_amount:39.9}});
  if(key==='987')return Response.json({id:987,external_reference:id,collector_id:code===203?3918020464:2943659646,live_mode:true,payment_method_id:'pix',currency_id:'BRL',transaction_amount:code===204?50:49.9,status:code===207?'approved':'pending',status_detail:'pending_waiting_transfer',date_of_expiration:code===206?null:new Date(Date.now()+(code===205?-60000:60000)).toISOString()});
  if(key==='bv_fin_pix_bind'){assert.ok([201,205,206,207].includes(code));return Response.json(true)}
  if(key==='orders'){
   const o=JSON.parse(opts.body);
+  if(code>=801){assert.equal(o.total_amount,'478.80');assert.equal(o.capture_mode,'manual');assert.equal(o.transactions.payments[0].payment_method.installments,12);return Response.json({...o,id:'order123',status_detail:'waiting_capture'})}
   assert.equal(o.total_amount,'49.90');assert.equal(o.transactions.payments[0].payment_method.id,'pix');
   assert.equal(o.external_reference,id);
   if(code>=201&&code<=207){o.transactions.payments[0].payment_method.qr_code='fixture';return Response.json({...o,id:'order'})}
@@ -47,3 +51,12 @@ assert.equal(changed,0);
 assert.equal((await (await issue(card)).json()).status,'updated');
 assert.equal(changed,1);
 console.log('Checkout refusal and card update checks passed');
+
+const annual={price_cents:47880,consent_version:'annual12-v1',action:'annual',installments:12,card_token_id:'card-token-test-1234',payment_method_id:'visa',signature:{plan:'basic',accept:true,notice:true,price:47880,method:'annual12-v1',hash:'fixture',version:'fixture',name:'Test Signer',link:id,unit:3990,interestFree:true,installments:12}};
+code=801;
+assert.equal((await issue({...annual,installments:10})).status,400);
+assert.equal((await issue({...annual,price_cents:3990})).status,400);
+assert.equal((await (await issue(annual)).json()).status,'processing');
+for(code of [802,803])assert.equal((await (await issue(annual)).json()).status,'review');
+assert.equal(captures,1);
+console.log('annual checks passed');

@@ -1,3 +1,15 @@
+function annualMatches(p:any,ref:string,price:number){
+ return /^\d{1,32}$/.test(String(p.id))&&p.external_reference===ref&&p.live_mode===true&&String(p.collector_id)==='2943659646'&&
+ p.currency_id==='BRL'&&p.payment_type_id==='credit_card'&&Number(p.transaction_amount)===price/100&&Number(p.installments)===12&&
+ Number(p.transaction_details?.total_paid_amount)===price/100&&Number(p.transaction_details?.installment_amount)===price/1200;
+}
+async function annualPayment(get:(path:string)=>Promise<any>,ref:string){
+ const result=await get('/v1/payments/search?external_reference='+encodeURIComponent(ref));
+ const matches=result.results?.filter((x:any)=>x.external_reference===ref);
+ if(matches?.length!==1||!/^\d{1,32}$/.test(String(matches[0].id)))return null;
+ const p=await get('/v1/payments/'+matches[0].id);
+ return String(p.id)===String(matches[0].id)?p:null;
+}
 function pixOrder(reference:string,price:number,payer:{email:string,first_name?:string}){
  const amount=(price/100).toFixed(2);
  return {type:'online',external_reference:reference,total_amount:amount,payer,
@@ -39,7 +51,7 @@ Deno.serve(async req=>{
   const user=await auth.json();
   if(!user.id||!user.email||!user.email_confirmed_at)return out({error:'confirmed_email_required'},403);
   const b=await req.json().catch(()=>null);
-  if(!['basic','plus','prime'].includes(b?.plan)||!['config','subscribe','pix','resumePix','cancel','card','cardConfig'].includes(b?.action))return out({error:'invalid_request'},400);
+  if(!['basic','plus','prime'].includes(b?.plan)||!['annualConfig','annual','config','subscribe','pix','resumePix','cancel','card','cardConfig'].includes(b?.action))return out({error:'invalid_request'},400);
   const closed=()=>out({checkout_enabled:false,plan:b.plan});
 
   const userRpc=async(name:string)=>{
@@ -85,9 +97,33 @@ Deno.serve(async req=>{
   };
   const mp=async(path:string,method='GET',data?:any,id?:string)=>{
    const r=await fetch('https://api.mercadopago.com'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(id?{'X-Idempotency-Key':id}:{})},body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(15000)});
-   if(!r.ok&&method==='POST'&&id&&await declined(r,id))return {declined:true};
+   if(!r.ok&&method==='POST'&&path==='/v1/orders'&&id&&await declined(r,id))return {declined:true};
    if(!r.ok)throw Error('provider');return r.json();
   };
+  if(b.action==='annualConfig'||b.action==='annual'){
+   if(!keyReady||Deno.env.get('BV_MP_ANNUAL_ENABLED')!=='true')return closed();
+   const price=(p.price_cents-1000)*12,amount=(price/100).toFixed(2);
+   p.price_cents=price;
+   if(b.action==='annualConfig')return out({price_cents:price,public_key:publicKey,installments:12});
+   if(b.consent!==true||b.price_cents!==price||b.consent_version!=='annual12-v1'||b.installments!==12||
+      b.signature?.unit!==price/12||b.signature?.interestFree!==true||b.signature?.installments!==12||
+      typeof b.card_token_id!=='string'||!/^[-a-zA-Z0-9_]{16,128}$/.test(b.card_token_id)||
+      typeof b.payment_method_id!=='string'||!/^\w{2,32}$/.test(b.payment_method_id))return out({error:'annual_terms'},400);
+   const id=await reserve('annual12-v1');
+   if(!id)return out({error:'checkout_pending'},409);
+   const review=()=>out({status:'review'});
+   const order=await mp('/v1/orders','POST',{type:'online',processing_mode:'automatic',capture_mode:'manual',external_reference:id,
+    total_amount:amount,payer:{email:user.email},transactions:{payments:[{amount,payment_method:{id:b.payment_method_id,type:'credit_card',token:b.card_token_id,installments:12}}]}},id);
+   if(order.declined)return out({status:'declined'});
+   if(!/^[A-Za-z0-9_-]{5,80}$/.test(order.id||'')||order.external_reference!==id||Number(order.total_amount)!==price/100||
+      order.transactions?.payments?.length!==1||order.status_detail!=='waiting_capture')return review();
+   const payment=await annualPayment(mp,id);
+   if(!payment||payment.status!=='authorized'||!annualMatches(payment,id,price)||payment.payment_method_id!==b.payment_method_id)return review();
+   if(await rpc('bv_fin_annual_bind',{p_id:id,p_user:student,p_payment:String(payment.id)})!==true)return review();
+   const captured=await mp('/v1/orders/'+order.id+'/capture','POST',{},'capture-'+id);
+   if(captured.id!==order.id||captured.status!=='processed')return review();
+   return out({status:'processing'});
+  }
   const contract=mgmt?await rpc('bv_fin_contract',{p_id:b.id,p_user:user.id}):null;
   if(mgmt&&(!contract||contract.plan!==p.provider_plan_id||contract.price!==p.price_cents||!['authorized','paid'].includes(contract.state)))return out({error:'contract'},409);
   if(b.action==='pix'||b.action==='resumePix'){

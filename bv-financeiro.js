@@ -14,7 +14,7 @@ function state(c){
  if(c.until&&new Date(c.until)<=new Date())return 'Acesso pago encerrado';
  return statuses[c.payments?.[0]?.state]||statuses[c.state]||'Em análise';
 }
-const version='BV-2026-12-20.1',hash='27950c79516e1f1c33e6814b8c475ba3a12e7561b9ec7e94ad05e05f95f67621';
+const version='BV-2026-12-20.2',hash='59ab699a50e84ddef2759a2eb533a0e31837d06cb7ec66ee445b76b1cb7fd4f1';
 const support='institutoalpha.go@gmail.com';
 function linkTo(root,label,path){const a=el(root,'a',label);a.href=path;a.target='_blank';a.rel='noopener noreferrer';return a}
 function check(root,text){const label=el(root,'label',null,'consent');const box=el(label,'input');box.type='checkbox';el(label,'span',text);return box}
@@ -34,12 +34,12 @@ function verification(root){
  try{const r=await db.rpc('bv_legal_verify_v1',{p_student:s.value,p_signer:a.disabled?s.value:a.value,p_kind:kind.value,p_until:until.disabled?null:until.value,p_checked:checked.checked});
  if(r.error||!r.data)throw Error();status.textContent='Operação registrada.';form.reset();kind.onchange()}catch{status.textContent='Confira os e-mails, o vínculo, a data e a autenticação administrativa.'}finally{send.disabled=false}};
 }
-async function signatureForm(c,price,pix,n){
+async function signatureForm(c,price,pix,n,annual){
  const {data,error}=await db.rpc('bv_legal_choices_v1');if(n!==seq)return;
  if(error||!data?.length){msg('É necessário validar a maioridade e, se houver menor, o vínculo do responsável. Fale com '+support+'. Não envie documentos por e-mail.');return}
  msg('Revise o pedido antes de assinar. Você pode corrigir os dados ou fechar sem contratar.');
- el(pay,'strong',names[c.plan]+' · '+money(price)+(pix?' • um mês, sem renovação automática':' • cobrança mensal automática até cancelar'));
- el(pay,'p','O mês começa após a liberação do saldo. Sem multa de saída. Você pode desistir em sete dias e solicitar restituição integral.');
+ el(pay,'strong',names[c.plan]+' · '+money(price)+(annual?' • 12 × '+money(price/12)+' sem juros, 12 meses sem renovação automática. Cancelamento proporcional sem multa após o prazo de arrependimento.':pix?' • um mês, sem renovação automática':' • cobrança mensal automática até cancelar'));
+ el(pay,'p','O período contratado começa após a liberação do saldo. Sem multa de saída. Você pode desistir em sete dias e solicitar restituição integral.');
  el(pay,'p','Alpha Assessoria Educacional • CNPJ 27.532.492/0001-12 • '+support);
  const choice=el(el(pay,'label','Estudante beneficiário'),'select');
  for(const item of data)el(choice,'option',item.name+(item.kind==='adult'?' • minha conta':' • menor sob minha responsabilidade')).value=item.link;
@@ -54,7 +54,7 @@ async function signatureForm(c,price,pix,n){
  return ()=>{const row=data[choice.selectedIndex];
  if(!row||name.value.trim().length<5||!name.value.trim().includes(' ')||!accept.checked||!notice.checked||(row.kind!=='adult'&&!guardian.checked)){
  msg('Confira seu nome completo e marque as declarações aplicáveis.');modal.scrollTop=0;return null}
- return {name:name.value.trim(),link:row.link,accept:true,notice:true,responsible:guardian.checked,version,hash,plan:c.plan,price,method:pix?'pix-v1':'monthly-v1'}};
+ return {name:name.value.trim(),link:row.link,accept:true,notice:true,responsible:guardian.checked,version,hash,plan:c.plan,price, ...(annual?{installments:12,unit:price/12,interestFree:true}:{}),method:annual?'annual12-v1':pix?'pix-v1':'monthly-v1'}};
 }
 function agreementTools(a,c,own){
  if(!c.signed)return;
@@ -64,15 +64,15 @@ function agreementTools(a,c,own){
  const {data,error}=await db.rpc('bv_signed_copy_v1',{p_id:c.id});if(ticket!==seq||!modal.open)return;
  if(error||!data){msg('Não foi possível consultar o contrato.');return}
  const e=data.evidence;
- const text=['BoniVerso • Comprovante de assinatura eletrônica simples','Pedido '+e.order,'Contratante • '+e.name+' • '+e.email,'Estudante • '+e.beneficiary,'Plano • '+names[e.plan]+' • '+money(e.amount)+(e.recurring?' • cartão mensal autorizado':' • Pix mensal sem recorrência'),'Assinado em '+date(e.time)+' (Brasília)','Aceite do contrato e cancelamento, ciência de privacidade'+(e.guardian?' e declaração de responsabilidade legal.':'.'),'Versão '+e.version,'SHA-256 dos termos '+e.terms_hash,'SHA-256 do registro '+data.fingerprint,data.body].join('\n\n');
+ const text=['BoniVerso • Comprovante de assinatura eletrônica simples','Pedido '+e.order,'Contratante • '+e.name+' • '+e.email,'Estudante • '+e.beneficiary,'Plano • '+names[e.plan]+' • '+money(e.amount)+(e.installments===12?' • crédito anual em 12 × '+money(e.amount/12)+' sem juros, sem renovação automática':e.recurring?' • cartão mensal autorizado':' • Pix mensal sem recorrência'),'Assinado em '+date(e.time)+' (Brasília)','Aceite do contrato e cancelamento, ciência de privacidade'+(e.guardian?' e declaração de responsabilidade legal.':'.'),'Versão '+e.version,'SHA-256 dos termos '+e.terms_hash,'SHA-256 do registro '+data.fingerprint,data.body].join('\n\n');
  msg('Guarde uma cópia em local seguro.');
  btn(pay,'Salvar cópia em texto',()=>{const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const l=document.createElement('a');l.href=url;l.download='BoniVerso-'+c.id+'.txt';l.click();setTimeout(()=>URL.revokeObjectURL(url),30000)});
  el(pay,'div',text).style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin-top:15px';
  },'alt');
- if(c.withdrawal){el(a,'p','Arrependimento solicitado em '+date(c.requested)+' • Protocolo '+c.withdrawal,'wait');return}
+ if(c.withdrawal){if(Number.isInteger(c.estimate))el(a,'p','Estimativa para conferência pela equipe • '+money(c.estimate)+'. Sujeita à confirmação do pagamento e de estornos anteriores.');el(a,'p','Pedido de devolução em '+date(c.requested)+' • Protocolo '+c.withdrawal,'wait');return}
  if(own&&c.manage&&c.state!=='failed'){
- btn(a,'Solicitar arrependimento e reembolso',async ev=>{
- if(!confirm('Registrar a desistência da contratação e solicitar a devolução do valor? A equipe verificará os prazos e o pagamento.'))return;
+ btn(a,c.method==='annual12-v1'?'Cancelar plano anual e solicitar reembolso':'Solicitar arrependimento e reembolso',async ev=>{
+ if(!confirm(c.method==='annual12-v1'?'Encerrar o acesso anual agora? Devolução integral no prazo de arrependimento ou proporcional aos dias restantes, sem multa e com desconto mantido.':'Registrar a desistência da contratação e solicitar a devolução do valor? A equipe verificará os prazos e o pagamento.'))return;
  ev.target.disabled=true;
  const {data,error}=await db.rpc('bv_withdraw_v1',{p_id:c.id});
  if(error||!data){ev.target.disabled=false;alert('Não foi possível registrar. Escreva para '+support+' e guarde a mensagem.');return}
@@ -87,15 +87,15 @@ function profile(root,u,own){
  const list=u.contracts||[];
  if(!list.length)el(root,'p',u.courses?.length?'Matrícula administrativa • sem cobrança vinculada':'Sem assinatura registrada.');
  for(const c of list){
-  const a=el(root,'article'),pix=c.method==='pix-v1';
+  const a=el(root,'article'),pix=c.method==='pix-v1',annual=c.method==='annual12-v1';
   el(a,'h3',names[c.plan]+' · '+money(c.price));
   el(a,'span',state(c),'badge'+(c.active?'':' wait'));
-  el(a,'p',pix?'Pix mensal • renovação manual':c.state==='cancelled'?'Renovação cancelada':c.state==='pending'?'Cartão • em confirmação':'Cartão • cobrança mensal');
+  el(a,'p',annual?'Crédito anual • 12 × '+money(c.price/12)+' sem juros, sem renovação automática':pix?'Pix mensal • renovação manual':c.state==='cancelled'?'Renovação cancelada':c.state==='pending'?'Cartão • em confirmação':'Cartão • cobrança mensal');
   if(c.until)el(a,'p','Fim do acesso pago em '+date(c.until)+(c.active?' · '+Math.max(0,Math.ceil((Date.parse(c.until)-Date.now())/86400000))+' dia(s) restantes':''));
   agreementTools(a,c,own);
   if(own&&c.manage&&['authorized','paid'].includes(c.state)){
-   if(!pix){btn(a,'Alterar cartão',()=>openPay(c,'card'));btn(a,'Cancelar renovação',()=>openPay(c,'cancel'),'danger')}
-   else if(c.state==='authorized')btn(a,'Consultar Pix',()=>openPay(c,'resumePix'));
+   if(!pix&&!annual){btn(a,'Alterar cartão',()=>openPay(c,'card'));btn(a,'Cancelar renovação',()=>openPay(c,'cancel'),'danger')}
+   else if(pix&&c.state==='authorized')btn(a,'Consultar Pix',()=>openPay(c,'resumePix'));
   }
   if(c.payments?.length){
    const d=el(a,'details');el(d,'summary','Pagamentos e recibos ('+c.payments.length+')');
@@ -128,14 +128,17 @@ function render(){
  const s=el(content,'section');el(s,'h2','Assinatura e vencimento');profile(s,u,true);
  {
   const p=el(content,'section');el(p,'h2','Contratar ou renovar');
-  el(p,'p','O Pix vale por um mês e exige novo pagamento ao vencer. No cartão, a cobrança mensal depende da sua autorização. O acesso começa quando o saldo é liberado pelo Mercado Pago.');
+  el(p,'p','O Pix vale por um mês e exige novo pagamento ao vencer. O cartão mensal renova automaticamente com autorização. No crédito anual, economize R$ 120 em 12 meses, sem renovação automática. O acesso começa quando o saldo é liberado pelo Mercado Pago.');
   if(!page.legal_ready)el(p,'p','Contratações fechadas. Consulte as condições em revisão antes do lançamento.','wait');
   const grid=el(p,'div',null,'plans');
   for(const plan of Object.keys(names)){
-   const a=el(grid,'article');el(a,'h3',names[plan]);btn(a,'Pix mensal',()=>openPay({plan},'pix'));btn(a,'Cartão',()=>openPay({plan},'subscribe'),'alt');
+   const a=el(grid,'article');el(a,'h3',names[plan]);const monthly={basic:4990,plus:5990,prime:8990}[plan],unit=monthly-1000;
+   el(a,'p',{basic:'ENEM • 4 aulas ao vivo por mês, cinco competências, repertórios e correções revisadas.',plus:'Vestibulares e concursos • 2 aulas ao vivo por mês, gêneros textuais, argumentação e correções revisadas.',prime:'Todos os cursos comerciais do catálogo Premium • 6 aulas coletivas e 1 individual por mês, prioridade nas correções e plano de estudos personalizado.'}[plan]);
+   el(a,'strong','Mensal • '+money(monthly));el(a,'p','Anual • 12 × '+money(unit)+' sem juros. Total de '+money(12*unit)+'.');
+   btn(a,'Pix mensal',()=>openPay({plan},'pix'));btn(a,'Cartão mensal',()=>openPay({plan},'subscribe'),'alt');btn(a,'Crédito anual em 12×',()=>openPay({plan},'annual'));
   }
  }
- const help=el(content,'section');el(help,'h2','Formas de pagamento');el(help,'p','A disponibilidade de cartão de débito para cobranças recorrentes depende do emissor e do Mercado Pago. O cancelamento interrompe as próximas cobranças e mantém o período já pago.');
+ const help=el(content,'section');el(help,'h2','Formas de pagamento');el(help,'p','A disponibilidade de cartão de débito para cobranças recorrentes depende do emissor e do Mercado Pago. No cartão mensal, o cancelamento interrompe as próximas cobranças e mantém o período já pago.');
  const link=el(help,'a','Gerenciar assinaturas no Mercado Pago ↗');link.href='https://www.mercadopago.com.br/subscriptions';link.target='_blank';link.rel='noopener noreferrer';
 }
 async function load(){
@@ -183,14 +186,15 @@ async function openPay(c,action){
  const n=++seq;modal.showModal();pay.replaceChildren();msg('Consultando o Mercado Pago…');
  $('title').textContent=names[c.plan];$('card-form').hidden=true;$('consent').checked=false;$('submit').disabled=true;
  let getSignature;
- const cancel=action==='cancel',pix=action==='pix',change=action==='card';
+ const annual=action==='annual',cancel=action==='cancel',pix=action==='pix',change=action==='card';
  async function send(price,extra={}){
   if(busy||n!==seq)return;
-  if(pix||action==='subscribe'){const signature=getSignature?.();if(!signature)return;extra.signature=signature;pay.querySelectorAll('button,select,input').forEach(e=>e.disabled=true)}
+  if(annual||pix||action==='subscribe'){const signature=getSignature?.();if(!signature)return;extra.signature=signature;pay.querySelectorAll('button,select,input').forEach(e=>e.disabled=true)}
   busy=true;$('close').disabled=true;$('submit').disabled=true;msg('Processando…');
   try{
-   const r=await call(c,action,{consent:true,consent_version:pix?'pix-v1':'monthly-v1',price_cents:price,...extra});
+   const r=await call(c,action,{consent:true,consent_version:annual?'annual12-v1':pix?'pix-v1':'monthly-v1',price_cents:price,...extra});
    if(n!==seq)return;if(r.checkout_enabled===false){msg('Vendas ainda fechadas.');return}
+   if(r.status==='review'){pay.replaceChildren();$('card-form').hidden=true;msg('Compra ainda não confirmada. Pode haver reserva temporária de limite. Não repita o pagamento. Consulte o atendimento.');return}
    if(r.status==='declined'){$('card-form').hidden=true;pay.replaceChildren();msg('O Mercado Pago recusou a solicitação. Feche esta janela para revisar os dados ou escolher outra forma de pagamento.');return}
    if(pix)showPix(r);else{$('card-form').hidden=true;pay.replaceChildren();msg(cancel?'Renovação cancelada.':change?'Atualização do cartão aceita.':'Autorização registrada. Aguarde a confirmação do pagamento e a liberação do saldo.')}
   }catch{msg('Resultado não confirmado. Atualize seu financeiro antes de tentar novamente.')}finally{busy=false;$('close').disabled=false}
@@ -199,19 +203,20 @@ async function openPay(c,action){
   if(action==='resumePix'){const r=await call(c,action);if(n===seq)showPix(r);return}
   if(cancel){msg('Interromper as próximas cobranças de '+money(c.price)+'? O período já pago será preservado.');btn(pay,'Confirmar cancelamento',e=>{e.target.disabled=true;send(c.price)},'danger');return}
   if(!change&&!page.legal_ready){msg('Contratações ainda fechadas. Nenhuma cobrança foi criada.');linkTo(pay,'Consultar contrato e políticas','./contrato.html');return}
-  const r=await call(c,change?'cardConfig':'config');if(n!==seq)return;
+  const r=await call(c,annual?'annualConfig':change?'cardConfig':'config');if(n!==seq)return;
   if(!r.public_key){msg('As vendas ainda estão fechadas. Nenhuma cobrança foi criada.');return}
   const price=r.price_cents;$('title').textContent+=' · '+money(price);
-  if(!change){getSignature=await signatureForm(c,price,pix,n);if(!getSignature||n!==seq)return}
+  if(!change){getSignature=await signatureForm(c,price,pix,n,annual);if(!getSignature||n!==seq)return}
   if(pix){btn(pay,'Assinar e gerar Pix de '+money(price),()=>send(price));return}
   await loadSDK();if(n!==seq)return;
   $('card-form').hidden=false;$('email').value=session.user.email;
-  $('terms').textContent='Autorizo a cobrança automática mensal de '+money(price)+' neste cartão até o cancelamento.';
-  $('submit').textContent=change?'Confirmar troca de cartão':'Assinar e autorizar '+money(price)+' ao mês';
+  $('terms').textContent=annual?'Autorizo uma compra anual de '+money(price)+' em 12 × '+money(price/12)+' sem juros no crédito. Não haverá renovação automática.':'Autorizo a cobrança automática mensal de '+money(price)+' neste cartão até o cancelamento.';
+  $('submit').textContent=annual?'Assinar e pagar em 12 × '+money(price/12):change?'Confirmar troca de cartão':'Assinar e autorizar '+money(price)+' ao mês';
   const mp=new window.MercadoPago(r.public_key,{locale:'pt-BR'});
   form=mp.cardForm({amount:(price/100).toFixed(2),iframe:true,form:{id:'card-form',cardNumber:{id:'card-number'},expirationDate:{id:'expiry'},securityCode:{id:'cvv'},cardholderName:{id:'holder'},issuer:{id:'issuer'},installments:{id:'installments'},identificationType:{id:'doc-type'},identificationNumber:{id:'doc-number'},cardholderEmail:{id:'email'}},callbacks:{
    onFormMounted:error=>{if(n===seq){$('submit').disabled=!!error;msg(error?'Não foi possível carregar o formulário seguro.':'Preencha os dados do cartão.');}},
-   onSubmit:e=>{e.preventDefault();if(n!==seq||!$('consent').checked)return;const token=form.getCardFormData()?.token;if(!token){msg('Confira os dados do cartão.');return}send(price,{card_token_id:token})}
+   onSubmit:e=>{e.preventDefault();if(n!==seq||!$('consent').checked)return;const data=form.getCardFormData(),token=data?.token;
+    if(annual&&Number(data.installments)!==12){msg('Selecione 12 parcelas sem juros. Se indisponível, escolha outro cartão.');return}if(!token){msg('Confira os dados do cartão.');return}send(price,{card_token_id:token,...(annual?{installments:12,payment_method_id:data.paymentMethodId}:{})})}
   }});
  }catch{msg('Não foi possível consultar o pagamento. Atualize o financeiro.')}
 }
