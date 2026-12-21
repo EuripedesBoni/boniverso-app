@@ -5,6 +5,9 @@
  const groups=['Ensino e conteúdos','Comunicação','Minha conta','Administração','Mais ferramentas'];
  let scheduled=false,signature='',lastNav=null,openGroups=new Set(),pending=null,correctionCount=null,pendingBusy=false;
  const style=document.createElement('style');style.textContent=`
+ #sideNav .bv-compact-menu .bv-compact-link.bv-plans-highlight{background:#ffda83!important;color:#112440!important;font-weight:800!important;min-height:44px}
+ #sideNav .bv-compact-menu .bv-plans-highlight:hover{box-shadow:inset 0 0 0 2px #b98122}
+
  #sideNav.bv-compact-active > :not(.bv-compact-menu){display:none!important}
  #sideNav .bv-compact-menu{display:flex;flex-direction:column;gap:4px;width:100%;min-width:0}
  #sideNav .bv-compact-menu .bv-compact-link{display:flex;align-items:center;gap:8px;min-height:43px;width:100%;padding:10px 12px;border:0;border-radius:9px;text-align:left;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer;box-sizing:border-box;white-space:normal}
@@ -43,7 +46,7 @@
  const route=a=>{try{const u=new URL(a.href,location.href);return u.pathname.split('/').pop()+(u.hash||'')}catch{return ''}};
  function classify(node,staff){
   const k=node.dataset.id,r=route(node),id=node.id;
-  if(k==='home'||k==='admin'||(!staff&&['courses','essays'].includes(k)))return 'priority';
+  if(k==='home'||k==='admin'||(!staff&&['courses','essays','plans'].includes(k)))return 'priority';
   if(k==='corrections'&&staff)return 'skip';
   if(k==='essays'&&staff)return 'skip';
   if(r==='gestao-redacoes.html'&&staff)return 'priority';
@@ -112,7 +115,7 @@
    if(n.id==='bv-notices-nav')name='Notificações';
    if(n.hasAttribute('data-bv-messages-link'))name='Mensagens';
    const item=makeLink(name,n,n.tagName==='A'&&n.id!=='bvContactNav'?n.href:null);if(n.hasAttribute('data-bv-messages-link')){const originalBadge=n.querySelector('.bv-msg-unread-badge');if(originalBadge&&!originalBadge.hidden&&Number.parseInt(originalBadge.textContent,10)>0){const badge=document.createElement('span');badge.className='bv-compact-counter';badge.textContent=originalBadge.textContent;item.append(badge);}}
-   if(g==='priority')root.append(item);else grouped.get(g)?.push(item);
+   if(k==='plans'&&!staff){item.classList.add('bv-plans-highlight');root.firstElementChild?.after(item);if(!item.parentNode)root.append(item)}else if(g==='priority')root.append(item);else grouped.get(g)?.push(item);
   }
   if(!seen.has('route:financeiro.html'))grouped.get(groups[2]).unshift(makeLink('Financeiro',null,'./financeiro.html'));
   if(!seen.has('route:calendario-aulas.html'))grouped.get(groups[0]).unshift(makeLink('Calendário de aulas',null,'./calendario-aulas.html'));
