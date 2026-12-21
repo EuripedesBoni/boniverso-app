@@ -124,7 +124,7 @@ new MutationObserver(drawInfra).observe(document.body,{childList:true,subtree:tr
 let bvContactUser=null,bvContactAsked=null,bvTrashAllowed=false,bvContactSeq=0;
 function drawContactMenu(){
   const nav=document.getElementById('sideNav');if(!nav)return;
-  for(const [id,label,enabled,href] of [['bvContactNav','Meu celular',!!bvContactUser,null],['bvTrashNav','Lixeira administrativa',bvTrashAllowed,'./lixeira.html']]){
+  for(const [id,label,enabled,href] of [['bvContactNav','Meu celular',!!bvContactUser,null],['bvInstagramNav','Instagram • Publicações',bvTrashAllowed,'./central-comunicacao-instagram.html'],['bvTrashNav','Lixeira administrativa',bvTrashAllowed,'./lixeira.html']]){
     let link=document.getElementById(id);if(!enabled){link?.remove();continue}if(link)continue;
     link=document.createElement('a');link.id=id;link.className='nav-link';link.textContent=label;link.href=href||'#meu-celular';
     if(!href)link.addEventListener('click',e=>{e.preventDefault();openContact()});
