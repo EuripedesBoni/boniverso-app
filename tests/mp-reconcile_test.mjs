@@ -4,7 +4,7 @@ globalThis.Deno={serve:fn=>handler=fn,env:{get:k=>k}};
 const id='12345678-1234-4234-9234-123456789012';
 globalThis.fetch=async(url,opts)=>{
  const key=url.split('/').pop(),payload=opts.body&&JSON.parse(opts.body);
- const answer={
+ const answer={bv_fin_due:[],bv_essay_email_verified_sender:null,
  bv_external_cron_authorized:true,
  bv_mp_pending_observations:[{environment:scenario==='wrongEnv'?'production':'test',topic:scenario==='onlySub'?'subscription_preapproval':scenario==='refund'?'payment':'subscription_authorized_payment',request_id:'abc',resource_id:scenario==='onlySub'?'sub':scenario==='refund'?'333':'222'}],
  bv_mp_invoice_for_payment_v3:'222',

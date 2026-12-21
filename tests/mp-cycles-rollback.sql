@@ -15,6 +15,7 @@ begin
    if public.bv_mp_apply_cycle_v3(env,cid,'fixture-'||cid,mp,4990,'a','111','approved',dt,dt) then raise exception 'sales closed'; end if;
    update private.bv_mp_plan_mapping set checkout_enabled=true where environment=env and plan_id='basic';
    update public.plans set is_active=true where id='basic';
+ perform public.bv_fin_record(cid,'fixture-'||cid,mp,4990,'a','111','approved',dt,dt,dt);
  end if;
  if not public.bv_mp_apply_cycle_v3(env,cid,'fixture-'||cid,mp,4990,'a','111','approved',dt,dt) then raise exception 'cycle';end if;
  if env='test' and exists(select from public.subscriptions where id=cid) then raise exception 'test leakage';end if;
@@ -25,8 +26,11 @@ begin
  perform public.bv_mp_apply_cycle_v3(env,cid,'fixture-'||cid,mp,4990,'a','111','refunded',now(),dt);
  perform public.bv_mp_apply_cycle_v3(env,cid,'fixture-'||cid,mp,4990,'a','111','approved',dt,dt);
  if not exists(select from public.subscriptions where id=cid and status='past_due') then raise exception 'refund';end if;
- perform public.bv_mp_apply_cycle_v3(env,cid,'fixture-'||cid,mp,4990,'b','222','approved',now(),now());
+ perform public.bv_fin_record(cid,'fixture-'||cid,mp,4990,'b','222','approved',now(),now(),now());
  if not exists(select from public.subscriptions where id=cid and status='active' and valid_until>v) then raise exception 'reactivation';end if;
+ update public.subscriptions set valid_until=now()-interval '1 second' where id=cid;
+ perform public.bv_fin_due();
+ if not exists(select from public.subscriptions where id=cid and status='expired') then raise exception 'expiry';end if;
  end if;
  raise exception using errcode='Z0099',message='rollback fixture';
  exception when sqlstate 'Z0099' then null; end;

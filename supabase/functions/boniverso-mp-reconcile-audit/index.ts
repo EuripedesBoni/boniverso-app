@@ -17,6 +17,8 @@ Deno.serve(async req=>{
   if(await rpc('bv_external_cron_authorized',{candidate})!==true)return out({error:'forbidden'},403);
   const jobs=await rpc('bv_mp_pending_observations');
   if(!Array.isArray(jobs))return out({error:'queue_unavailable'},503);
+  const due=await rpc('bv_fin_due');
+  if(Array.isArray(due))jobs.push(...due);
   let recorded=0,deferred=0;
   for(const job of jobs.slice(0,10)){
    let ok=false;
@@ -28,6 +30,27 @@ Deno.serve(async req=>{
      const r=await fetch('https://api.mercadopago.com'+path,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000)});
      if(!r.ok)throw new Error('provider_unavailable');return r.json();
     };
+    const settle=async(payment:any,checkout:string,sub:string,plan:string,invoice:string,amount:number)=>{
+     const refunded=Number(payment.transaction_amount_refunded);
+     if(!Number.isFinite(refunded)||refunded<0)return false;
+     const approved=Date.parse(payment.date_approved);
+     const release=Date.parse(payment.money_release_date);
+     const ready=payment.money_release_status==='released'&&payment.status_detail==='accredited'&&Number.isFinite(approved)&&Number.isFinite(release)&&release<=Date.now();
+     const state=payment.status==='approved'?(refunded>0?'refunded':ready?'approved':'pending'):['refunded','charged_back','cancelled','rejected','in_mediation'].includes(payment.status)?payment.status:'pending';
+     return await rpc('bv_fin_record',{p_checkout:checkout,p_sub:sub,p_plan:plan,p_amount:amount,p_invoice:invoice,p_payment:String(payment.id),p_state:state,p_updated:payment.date_last_updated,p_approved:payment.date_approved??null,p_release:state==='approved'?new Date(Math.max(approved,release)).toISOString():null})===true;
+    };
+    let handled=false;
+    if(job.environment==='production'&&job.topic==='payment'){
+     const pix=await get('/v1/payments/'+encodeURIComponent(job.resource_id));
+     if(pix.payment_method_id==='pix'){
+      if(!uuid(pix.external_reference)||String(pix.id)!==job.resource_id||pix.live_mode!==true||String(pix.collector_id)!=='2943659646'||pix.currency_id!=='BRL'||!Number.isFinite(Date.parse(pix.date_last_updated)))throw Error('pix');
+      const i=await rpc('bv_fin_contract',{p_id:pix.external_reference,p_user:null});
+      if(!i||i.kind!=='pix-v1'||i.sub!=='pix_'+job.resource_id||i.price!==cents(pix.transaction_amount))throw Error('pix_contract');
+      ok=await settle(pix,i.id,i.sub,i.plan,i.sub,i.price);
+      handled=true;
+     }
+    }
+    if(!handled){
     let invoice:any=null,subscription:any;
     let invoiceId=job.resource_id;
     if(job.topic==='payment'){
@@ -51,6 +74,9 @@ Deno.serve(async req=>{
     if(amount===null||invoice&&(invoice.currency_id!=='BRL'||cents(invoice.transaction_amount)!==amount))throw new Error('invalid_amount');
     // The authenticated provider resource must match the pre-existing checkout ID, plan ID, environment and price in SQL.
     ok=await rpc('bv_mp_record_observation',{p_environment:job.environment,p_checkout:subscription.external_reference,p_provider_subscription:String(subscription.id),p_provider_plan:String(subscription.preapproval_plan_id),p_resource_kind:invoice?'invoice':'subscription',p_resource_id:String(invoiceId),p_provider_status:String(invoice?invoice.status:subscription.status),p_payment_status:invoice?.payment?.status??null,p_amount_cents:amount})===true;
+    if(ok&&job.environment==='production'&&subscription.status==='cancelled'){
+     await rpc('bv_fin_cancel',{p_id:subscription.external_reference,p_sub:String(subscription.id)});
+    }
     if(ok&&invoice){
      const paymentId=String(invoice.payment?.id??'');
      if(!/^\d{1,32}$/.test(paymentId)||(job.topic==='payment'&&paymentId!==job.resource_id))throw Error('payment_mismatch');
@@ -61,13 +87,31 @@ Deno.serve(async req=>{
         !Number.isFinite(Date.parse(payment.date_last_updated)))throw Error('invalid_payment');
      const state=payment.status==='approved'&&Number(payment.transaction_amount_refunded)>0?'refunded':payment.status;
      if(state==='approved'&&(invoice.payment.status!=='approved'||invoice.status!=='processed'||!Number.isFinite(Date.parse(payment.date_approved))))throw Error('unsettled');
-     if(['approved','refunded','charged_back','in_mediation'].includes(state)){
+     if(job.environment==='production'){
+      ok=await settle(payment,subscription.external_reference,String(subscription.id),subscription.preapproval_plan_id,invoiceId,amount);
+     }else if(['approved','refunded','charged_back','in_mediation'].includes(state)){
       ok=await rpc('bv_mp_apply_cycle_v3',{p_env:job.environment,p_checkout:subscription.external_reference,p_sub:String(subscription.id),p_plan:String(subscription.preapproval_plan_id),p_amount:amount,p_invoice:invoiceId,p_payment:paymentId,p_state:state,p_updated:payment.date_last_updated,p_approved:payment.date_approved??null})===true;
      }else if(!['rejected','cancelled'].includes(state))ok=false;
     }
+    }
    }catch{ok=false;}
-   await rpc('bv_mp_finish_observation',{p_environment:job.environment,p_request_id:job.request_id,p_resource_id:job.resource_id,p_success:ok});
+   if(!job.scheduled)await rpc('bv_mp_finish_observation',{p_environment:job.environment,p_request_id:job.request_id,p_resource_id:job.resource_id,p_success:ok});
    if(ok)recorded++;else deferred++;
+  }
+  const brevo=Deno.env.get('BREVO_API_KEY')?.trim();
+  if(brevo){
+   const sender=await rpc('bv_essay_email_verified_sender',{p_domain:'boniverso.com.br'});
+   if(sender?.verified_at&&sender.email?.toLowerCase().endsWith('@boniverso.com.br')){
+    const fmt=(dt:string)=>new Date(dt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+    for(const row of await rpc('bv_fin_receipts')){
+     try{
+      const value=(row.price/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+      const textContent=['BoniVerso • Recibo de pagamento','Pagamento confirmado para '+row.plan+'.','Valor recebido de '+value+' por '+(row.method==='pix-v1'?'Pix':'cartão')+'.','Pagamento em '+fmt(row.paid)+'. Acesso válido até '+fmt(row.until)+' (horário de Brasília).','Recibo '+row.receipt,row.method==='pix-v1'?'Para renovar, faça um novo Pix no vencimento.':'Gerencie sua renovação automática no Financeiro.','https://app.boniverso.com.br/financeiro.html'].join('\n\n');
+      const sent=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':brevo,'Content-Type':'application/json'},body:JSON.stringify({sender:{name:'BoniVerso',email:sender.email},to:[{email:row.email}],subject:'BoniVerso | Pagamento confirmado e recibo',textContent,headers:{idempotencyKey:row.receipt}}),signal:AbortSignal.timeout(10000)});
+      if(sent.ok)await rpc('bv_fin_delivered',{p_receipt:row.receipt});
+     }catch{/* Retry from the private queue. */}
+    }
+   }
   }
   return out({recorded,deferred,mode:'verified_cycles_v3'});
  }catch{return out({error:'temporary_failure'},503);}
