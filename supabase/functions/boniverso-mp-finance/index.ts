@@ -51,7 +51,7 @@ Deno.serve(async req=>{
   const user=await auth.json();
   if(!user.id||!user.email||!user.email_confirmed_at)return out({error:'confirmed_email_required'},403);
   const b=await req.json().catch(()=>null);
-  if(!['basic','plus','prime'].includes(b?.plan)||!['annualConfig','annual','config','subscribe','pix','resumePix','cancel','card','cardConfig'].includes(b?.action))return out({error:'invalid_request'},400);
+  if(!['basic','plus','prime'].includes(b?.plan)||!['yearPix','yearPixConfig','annualConfig','annual','config','subscribe','pix','resumePix','cancel','card','cardConfig'].includes(b?.action))return out({error:'invalid_request'},400);
   const closed=()=>out({checkout_enabled:false,plan:b.plan});
 
   const userRpc=async(name:string)=>{
@@ -102,7 +102,7 @@ Deno.serve(async req=>{
   };
   if(b.action==='annualConfig'||b.action==='annual'){
    if(!keyReady||Deno.env.get('BV_MP_ANNUAL_ENABLED')!=='true')return closed();
-   const price=(p.price_cents-1000)*12,amount=(price/100).toFixed(2);
+   const price=Math.floor(p.price_cents*95/100)*12,amount=(price/100).toFixed(2);
    p.price_cents=price;
    if(b.action==='annualConfig')return out({price_cents:price,public_key:publicKey,installments:12});
    if(b.consent!==true||b.price_cents!==price||b.consent_version!=='annual12-v1'||b.installments!==12||
@@ -125,11 +125,18 @@ Deno.serve(async req=>{
    return out({status:'processing'});
   }
   const contract=mgmt?await rpc('bv_fin_contract',{p_id:b.id,p_user:user.id}):null;
+  const yearPix=b.action==='yearPix'||b.action==='yearPixConfig'||(b.action==='resumePix'&&contract?.kind==='pix-year-v1');
+  const pixMethod=yearPix?'pix-year-v1':'pix-v1';
+  if(yearPix){
+   p.price_cents=p.price_cents*108/10;
+   if(b.action==='yearPixConfig')return out({price_cents:p.price_cents,method:pixMethod});
+   if(!mgmt&&(b.signature?.installments!==1||b.signature?.unit!==p.price_cents||b.signature?.fidelity12!==true||b.signature?.feePercent!==10))return out({error:'annual_terms'},400);
+  }
   if(mgmt&&(!contract||contract.plan!==p.provider_plan_id||contract.price!==p.price_cents||!['authorized','paid'].includes(contract.state)))return out({error:'contract'},409);
-  if(b.action==='pix'||b.action==='resumePix'){
-   if(mgmt&&contract.kind!=='pix-v1')return out({error:'method'},409);
-   if(!mgmt&&(b.consent!==true||b.price_cents!==p.price_cents||b.consent_version!=='pix-v1'))return out({error:'consent'},400);
-   const id=mgmt?contract.id:await reserve('pix-v1');
+  if(yearPix||b.action==='pix'||b.action==='resumePix'){
+   if(mgmt&&contract.kind!==pixMethod)return out({error:'method'},409);
+   if(!mgmt&&(b.consent!==true||b.price_cents!==p.price_cents||b.consent_version!==pixMethod))return out({error:'consent'},400);
+   const id=mgmt?contract.id:await reserve(pixMethod);
    if(!id)return out({error:'existing'},409);
    let pix;
    if(mgmt){

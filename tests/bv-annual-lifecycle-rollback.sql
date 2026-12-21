@@ -7,7 +7,7 @@ declare
 begin
  if exists(select 1 from private.bv_fin_payments) or exists(select 1 from public.plans where is_active) then raise exception 'isolated prelaunch fixture only';end if;
  select user_id into strict who from private.staff_members where role='admin' limit 1;
- for plan in select m.plan_id,m.provider_plan_id,(m.price_cents-1000)*12 as price_cents from private.bv_mp_plan_mapping m join public.plans p on p.id=m.plan_id and m.price_cents=p.monthly_price_cents
+ for plan in select m.plan_id,m.provider_plan_id,(m.price_cents*95/100)*12 as price_cents from private.bv_mp_plan_mapping m join public.plans p on p.id=m.plan_id and m.price_cents=p.monthly_price_cents
  where m.environment='production' and (m.plan_id,m.price_cents) in (('basic',4990),('plus',5990),('prime',8990)) loop
   update private.bv_mp_plan_mapping set checkout_enabled=true where environment='production' and plan_id=plan.plan_id;
   update public.plans set is_active=true where id=plan.plan_id;
