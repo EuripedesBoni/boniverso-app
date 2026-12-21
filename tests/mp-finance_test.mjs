@@ -18,11 +18,13 @@ globalThis.fetch=async(url,opts)=>{
  }
  if(key==='bv_fin_declined')unlocked++;
  if(key==='sub'&&opts.method==='PUT'){changed++;assert.equal(JSON.parse(opts.body).card_token_id,'card-token-test-1234')}
- const map={user:{id,email:'buyer@example.org',email_confirmed_at:'today'},bv_my_account_status_v1:'active',bv_my_course_only:false,bv_mp_service_plan_lookup:[{checkout_enabled:true,price_cents:4990,provider_plan_id:'abc'}],me:{id:2943659646,country_id:'BR'},bv_mp_reserve_checkout_v2:id,bv_fin_declined:true,bv_fin_contract:owns?{id,plan:'abc',price:4990,kind:'monthly-v1',sub:'sub',state:'paid'}:null,sub:{id:'sub',external_reference:id,collector_id:2943659646,preapproval_plan_id:'abc',status:'authorized'}};
+ const map={user:{id,email:'buyer@example.org',email_confirmed_at:'today'},bv_my_account_status_v1:'active',bv_my_course_only:false,bv_mp_service_plan_lookup:[{checkout_enabled:true,price_cents:4990,provider_plan_id:'abc'}],me:{id:2943659646,country_id:'BR'},bv_legal_reserve_v1:{id,student:id},bv_fin_declined:true,bv_fin_contract:owns?{id,plan:'abc',price:4990,kind:'monthly-v1',sub:'sub',state:'paid'}:null,sub:{id:'sub',external_reference:id,collector_id:2943659646,preapproval_plan_id:'abc',status:'authorized'}};
  return Response.json(url.includes('subscriptions?')?[]:map[key]);
 };
 await import('../supabase/functions/boniverso-mp-finance/index.ts');
-const issue=(extra={})=>handler(new Request('https://mock.invalid',{method:'POST',headers:{Authorization:'Bearer mock'},body:JSON.stringify({plan:'basic',price_cents:4990,consent:true,consent_version:'pix-v1',action:'pix',...extra})}));
+const issue=(extra={})=>handler(new Request('https://mock.invalid',{method:'POST',headers:{Authorization:'Bearer mock'},body:JSON.stringify({plan:'basic',price_cents:4990,consent:true,consent_version:'pix-v1',action:'pix',signature:{plan:'basic',accept:true,notice:true,price:4990,method:'pix-v1',hash:'fixture',version:'fixture',name:'Test Signer',link:id},...extra})}));
+assert.equal((await issue({signature:null})).status,409);
+assert.equal((await issue({signature:{accept:true}})).status,409);
 for(code of [401,403,400,409,422,500,0]){
  unlocked=0;
  const r=await issue();

@@ -14,6 +14,75 @@ function state(c){
  if(c.until&&new Date(c.until)<=new Date())return 'Acesso pago encerrado';
  return statuses[c.payments?.[0]?.state]||statuses[c.state]||'Em análise';
 }
+const version='BV-2026-12-20.1',hash='27950c79516e1f1c33e6814b8c475ba3a12e7561b9ec7e94ad05e05f95f67621';
+const support='institutoalpha.go@gmail.com';
+function linkTo(root,label,path){const a=el(root,'a',label);a.href=path;a.target='_blank';a.rel='noopener noreferrer';return a}
+function check(root,text){const label=el(root,'label',null,'consent');const box=el(label,'input');box.type='checkbox';el(label,'span',text);return box}
+function input(root,label,type){const l=el(root,'label',label);const a=el(l,'input');a.type=type;a.required=true;return a}
+function verification(root){
+ const d=el(root,'details');el(d,'summary','Verificar contratante e vínculo com estudante');
+ el(d,'p','Use somente após conferência segura da maioridade e, quando aplicável, da representação. Não guarde cópias de documentos aqui. A validação substitui a anterior para novas contratações.');
+ const form=el(d,'form'),s=input(form,'E-mail confirmado do estudante','email');
+ const kind=el(el(form,'label','Situação verificada'),'select');
+ for(const [key,name] of Object.entries({adult:'Adulto em nome próprio',child:'Criança com responsável',teen:'Adolescente com responsável',revoke:'Revogar para novas contratações'}))el(kind,'option',name).value=key;
+ const a=input(form,'E-mail da conta própria do responsável','email'),until=input(form,'Validade da verificação (até 366 dias ou mudança de faixa, o que vier primeiro)','date');
+ kind.onchange=()=>{a.parentNode.hidden=a.disabled=['adult','revoke'].includes(kind.value);until.parentNode.hidden=until.disabled=kind.value==='revoke'};kind.onchange();
+ const checked=check(form,'Conferi os dados e a legitimidade da solicitação.');checked.required=true;
+ const send=el(form,'button','Registrar verificação'),status=el(form,'p');status.setAttribute('role','status');
+ form.onsubmit=async e=>{e.preventDefault();if(send.disabled||!confirm('Confirmar a operação para '+s.value+'?'))return;
+ send.disabled=true;
+ try{const r=await db.rpc('bv_legal_verify_v1',{p_student:s.value,p_signer:a.disabled?s.value:a.value,p_kind:kind.value,p_until:until.disabled?null:until.value,p_checked:checked.checked});
+ if(r.error||!r.data)throw Error();status.textContent='Operação registrada.';form.reset();kind.onchange()}catch{status.textContent='Confira os e-mails, o vínculo, a data e a autenticação administrativa.'}finally{send.disabled=false}};
+}
+async function signatureForm(c,price,pix,n){
+ const {data,error}=await db.rpc('bv_legal_choices_v1');if(n!==seq)return;
+ if(error||!data?.length){msg('É necessário validar a maioridade e, se houver menor, o vínculo do responsável. Fale com '+support+'. Não envie documentos por e-mail.');return}
+ msg('Revise o pedido antes de assinar. Você pode corrigir os dados ou fechar sem contratar.');
+ el(pay,'strong',names[c.plan]+' · '+money(price)+(pix?' • um mês, sem renovação automática':' • cobrança mensal automática até cancelar'));
+ el(pay,'p','O mês começa após a liberação do saldo. Sem multa de saída. Você pode desistir em sete dias e solicitar restituição integral.');
+ el(pay,'p','Alpha Assessoria Educacional • CNPJ 27.532.492/0001-12 • '+support);
+ const choice=el(el(pay,'label','Estudante beneficiário'),'select');
+ for(const item of data)el(choice,'option',item.name+(item.kind==='adult'?' • minha conta':' • menor sob minha responsabilidade')).value=item.link;
+ const name=input(pay,'Seu nome completo para assinar','text');name.maxLength=150;name.autocomplete='name';
+ el(pay,'p','Conta verificada • '+session.user.email);
+ linkTo(pay,'Ler ou imprimir os quatro documentos • '+version,'./contrato.html');
+ const accept=check(pay,'Li e aceito o contrato, a oferta e a política de cancelamento. Confirmo minha assinatura eletrônica simples.');
+ const notice=check(pay,'Li o aviso de privacidade. Esta ciência não autoriza publicidade nem divulgação de imagem.');
+ const guardian=check(pay,'Li a política de menores. Sou responsável legal pelo estudante e assumo os pagamentos em meu nome.');
+ choice.onchange=()=>{guardian.parentNode.hidden=data[choice.selectedIndex].kind==='adult';guardian.checked=accept.checked=notice.checked=false};choice.onchange();
+ name.oninput=()=>{accept.checked=false};
+ return ()=>{const row=data[choice.selectedIndex];
+ if(!row||name.value.trim().length<5||!name.value.trim().includes(' ')||!accept.checked||!notice.checked||(row.kind!=='adult'&&!guardian.checked)){
+ msg('Confira seu nome completo e marque as declarações aplicáveis.');modal.scrollTop=0;return null}
+ return {name:name.value.trim(),link:row.link,accept:true,notice:true,responsible:guardian.checked,version,hash,plan:c.plan,price,method:pix?'pix-v1':'monthly-v1'}};
+}
+function agreementTools(a,c,own){
+ if(!c.signed)return;
+ if(c.student)el(a,'p','Estudante • '+c.student);
+ btn(a,'Consultar contrato assinado',async()=>{
+ const ticket=++seq;modal.showModal();pay.replaceChildren();$('card-form').hidden=true;$('title').textContent='Contrato e comprovante';msg('Consultando registro…');
+ const {data,error}=await db.rpc('bv_signed_copy_v1',{p_id:c.id});if(ticket!==seq||!modal.open)return;
+ if(error||!data){msg('Não foi possível consultar o contrato.');return}
+ const e=data.evidence;
+ const text=['BoniVerso • Comprovante de assinatura eletrônica simples','Pedido '+e.order,'Contratante • '+e.name+' • '+e.email,'Estudante • '+e.beneficiary,'Plano • '+names[e.plan]+' • '+money(e.amount)+(e.recurring?' • cartão mensal autorizado':' • Pix mensal sem recorrência'),'Assinado em '+date(e.time)+' (Brasília)','Aceite do contrato e cancelamento, ciência de privacidade'+(e.guardian?' e declaração de responsabilidade legal.':'.'),'Versão '+e.version,'SHA-256 dos termos '+e.terms_hash,'SHA-256 do registro '+data.fingerprint,data.body].join('\n\n');
+ msg('Guarde uma cópia em local seguro.');
+ btn(pay,'Salvar cópia em texto',()=>{const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const l=document.createElement('a');l.href=url;l.download='BoniVerso-'+c.id+'.txt';l.click();setTimeout(()=>URL.revokeObjectURL(url),30000)});
+ el(pay,'div',text).style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin-top:15px';
+ },'alt');
+ if(c.withdrawal){el(a,'p','Arrependimento solicitado em '+date(c.requested)+' • Protocolo '+c.withdrawal,'wait');return}
+ if(own&&c.manage&&c.state!=='failed'){
+ btn(a,'Solicitar arrependimento e reembolso',async ev=>{
+ if(!confirm('Registrar a desistência da contratação e solicitar a devolução do valor? A equipe verificará os prazos e o pagamento.'))return;
+ ev.target.disabled=true;
+ const {data,error}=await db.rpc('bv_withdraw_v1',{p_id:c.id});
+ if(error||!data){ev.target.disabled=false;alert('Não foi possível registrar. Escreva para '+support+' e guarde a mensagem.');return}
+ let renewal='';
+ if(c.method==='monthly-v1'&&['authorized','paid'].includes(c.state)){
+ try{const r=await call(c,'cancel',{consent:true,price_cents:c.price});renewal=r.status==='cancelled'?' Renovação cancelada.':' A equipe precisa conferir a renovação.'}catch{renewal=' A equipe precisa conferir a renovação.'}}
+ alert('Solicitação recebida. Protocolo '+data+'. O reembolso será tratado pela equipe.'+renewal);load();
+ },'danger')}
+}
+
 function profile(root,u,own){
  const list=u.contracts||[];
  if(!list.length)el(root,'p',u.courses?.length?'Matrícula administrativa • sem cobrança vinculada':'Sem assinatura registrada.');
@@ -23,7 +92,8 @@ function profile(root,u,own){
   el(a,'span',state(c),'badge'+(c.active?'':' wait'));
   el(a,'p',pix?'Pix mensal • renovação manual':c.state==='cancelled'?'Renovação cancelada':c.state==='pending'?'Cartão • em confirmação':'Cartão • cobrança mensal');
   if(c.until)el(a,'p','Fim do acesso pago em '+date(c.until)+(c.active?' · '+Math.max(0,Math.ceil((Date.parse(c.until)-Date.now())/86400000))+' dia(s) restantes':''));
-  if(own&&['authorized','paid'].includes(c.state)){
+  agreementTools(a,c,own);
+  if(own&&c.manage&&['authorized','paid'].includes(c.state)){
    if(!pix){btn(a,'Alterar cartão',()=>openPay(c,'card'));btn(a,'Cancelar renovação',()=>openPay(c,'cancel'),'danger')}
    else if(c.state==='authorized')btn(a,'Consultar Pix',()=>openPay(c,'resumePix'));
   }
@@ -47,6 +117,7 @@ function render(){
  $('self').setAttribute('aria-pressed',String(!admin));$('admin').setAttribute('aria-pressed',String(admin));
  if(admin&&page.admin){
   const s=el(content,'section');el(s,'h2','Situação financeira por aluno');
+  verification(s);
   const search=el(s,'input');search.placeholder='Buscar por nome';search.type='search';search.setAttribute('aria-label',search.placeholder);
   const list=el(s,'div');
   search.oninput=()=>{list.replaceChildren();for(const u of page.students.filter(u=>!u.own||u.contracts||u.courses).filter(u=>u.name.toLowerCase().includes(search.value.toLowerCase()))){
@@ -55,9 +126,10 @@ function render(){
  }
  const u=page.students.find(x=>x.own);if(!u)throw Error('profile');
  const s=el(content,'section');el(s,'h2','Assinatura e vencimento');profile(s,u,true);
- if(!u.contracts?.some(c=>c.active||['pending','authorized','paid'].includes(c.state))){
+ {
   const p=el(content,'section');el(p,'h2','Contratar ou renovar');
   el(p,'p','O Pix vale por um mês e exige novo pagamento ao vencer. No cartão, a cobrança mensal depende da sua autorização. O acesso começa quando o saldo é liberado pelo Mercado Pago.');
+  if(!page.legal_ready)el(p,'p','Contratações fechadas. Consulte as condições em revisão antes do lançamento.','wait');
   const grid=el(p,'div',null,'plans');
   for(const plan of Object.keys(names)){
    const a=el(grid,'article');el(a,'h3',names[plan]);btn(a,'Pix mensal',()=>openPay({plan},'pix'));btn(a,'Cartão',()=>openPay({plan},'subscribe'),'alt');
@@ -110,9 +182,12 @@ async function openPay(c,action){
  if(busy)return;
  const n=++seq;modal.showModal();pay.replaceChildren();msg('Consultando o Mercado Pago…');
  $('title').textContent=names[c.plan];$('card-form').hidden=true;$('consent').checked=false;$('submit').disabled=true;
+ let getSignature;
  const cancel=action==='cancel',pix=action==='pix',change=action==='card';
  async function send(price,extra={}){
-  if(busy||n!==seq)return;busy=true;$('close').disabled=true;$('submit').disabled=true;msg('Processando…');
+  if(busy||n!==seq)return;
+  if(pix||action==='subscribe'){const signature=getSignature?.();if(!signature)return;extra.signature=signature;pay.querySelectorAll('button,select,input').forEach(e=>e.disabled=true)}
+  busy=true;$('close').disabled=true;$('submit').disabled=true;msg('Processando…');
   try{
    const r=await call(c,action,{consent:true,consent_version:pix?'pix-v1':'monthly-v1',price_cents:price,...extra});
    if(n!==seq)return;if(r.checkout_enabled===false){msg('Vendas ainda fechadas.');return}
@@ -123,14 +198,16 @@ async function openPay(c,action){
  try{
   if(action==='resumePix'){const r=await call(c,action);if(n===seq)showPix(r);return}
   if(cancel){msg('Interromper as próximas cobranças de '+money(c.price)+'? O período já pago será preservado.');btn(pay,'Confirmar cancelamento',e=>{e.target.disabled=true;send(c.price)},'danger');return}
+  if(!change&&!page.legal_ready){msg('Contratações ainda fechadas. Nenhuma cobrança foi criada.');linkTo(pay,'Consultar contrato e políticas','./contrato.html');return}
   const r=await call(c,change?'cardConfig':'config');if(n!==seq)return;
   if(!r.public_key){msg('As vendas ainda estão fechadas. Nenhuma cobrança foi criada.');return}
   const price=r.price_cents;$('title').textContent+=' · '+money(price);
-  if(pix){msg('Pagamento único de um mês, sem débito automático.');btn(pay,'Gerar Pix de '+money(price),e=>{e.target.disabled=true;send(price)});return}
+  if(!change){getSignature=await signatureForm(c,price,pix,n);if(!getSignature||n!==seq)return}
+  if(pix){btn(pay,'Assinar e gerar Pix de '+money(price),()=>send(price));return}
   await loadSDK();if(n!==seq)return;
   $('card-form').hidden=false;$('email').value=session.user.email;
   $('terms').textContent='Autorizo a cobrança automática mensal de '+money(price)+' neste cartão até o cancelamento.';
-  $('submit').textContent=change?'Confirmar troca de cartão':'Assinar por '+money(price)+' ao mês';
+  $('submit').textContent=change?'Confirmar troca de cartão':'Assinar e autorizar '+money(price)+' ao mês';
   const mp=new window.MercadoPago(r.public_key,{locale:'pt-BR'});
   form=mp.cardForm({amount:(price/100).toFixed(2),iframe:true,form:{id:'card-form',cardNumber:{id:'card-number'},expirationDate:{id:'expiry'},securityCode:{id:'cvv'},cardholderName:{id:'holder'},issuer:{id:'issuer'},installments:{id:'installments'},identificationType:{id:'doc-type'},identificationNumber:{id:'doc-number'},cardholderEmail:{id:'email'}},callbacks:{
    onFormMounted:error=>{if(n===seq){$('submit').disabled=!!error;msg(error?'Não foi possível carregar o formulário seguro.':'Preencha os dados do cartão.');}},
