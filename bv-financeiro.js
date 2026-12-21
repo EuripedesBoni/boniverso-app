@@ -78,12 +78,32 @@ async function call(c,action,extra={}){
  const {data,error}=await db.functions.invoke('boniverso-mp-finance',{body:{action,plan:c.plan,id:c.id,...extra}});
  if(error||!data)throw Error();return data;
 }
+let pixTimer;
 function showPix(r){
- pay.replaceChildren();if(r.status==='indexing'){msg('Pedido registrado. Aguarde alguns minutos e atualize o Financeiro para consultar o Pix. Não gere outro pedido.');return}if(!r.code){msg('Pagamento em conferência. Feche e atualize para consultar o resultado.');return}
- msg('Confira o valor e o destinatário no banco antes de pagar. Código válido até '+date(r.expiry)+'.');
+ clearTimeout(pixTimer);pay.replaceChildren();
+ const messages={
+  indexing:'Pedido registrado. Aguarde alguns minutos e atualize o Financeiro para consultar o Pix. Não gere outro pedido.',
+  approved:'O Mercado Pago aprovou o pagamento. Aguarde a confirmação do saldo e atualize o Financeiro. Não pague novamente.',
+  cancelled:'O Mercado Pago cancelou este Pix. Atualize o Financeiro antes de tentar novamente.',
+  rejected:'O Mercado Pago recusou este Pix. Aguarde a atualização do Financeiro para tentar novamente.',
+  refunded:'O pagamento foi estornado.',
+  expired_waiting_confirmation:'Este código Pix venceu. Aguarde o Mercado Pago confirmar a situação antes de gerar outro código.'
+ };
+ const expire=()=>{pay.replaceChildren();msg(messages.expired_waiting_confirmation)};
+ if(messages[r.status]){msg(messages[r.status]);return}
+ const limit=Date.parse(r.expiry);
+ if(!r.code||r.status!=='pending'||!Number.isFinite(limit)){msg('Pagamento em conferência. Feche e atualize para consultar o resultado.');return}
+ if(limit<=Date.now()){expire();return}
+ pixTimer=setTimeout(expire,limit-Date.now());
+ msg('Confira o valor e o destinatário no banco antes de pagar.');
+ el(pay,'p',(Number.isInteger(r.price_cents)?money(r.price_cents)+' · ':'')+'Código válido até '+date(r.expiry)+' (Brasília).');
  if(r.qr){const img=el(pay,'img');img.alt='QR Code Pix';img.src='data:image/png;base64,'+r.qr}
  const field=el(pay,'textarea');field.readOnly=true;field.value=r.code;field.setAttribute('aria-label','Pix Copia e Cola');
- btn(pay,'Copiar código Pix',async()=>{try{await navigator.clipboard.writeText(r.code);msg('Código copiado.')}catch{field.select();msg('Selecione Copiar no seu dispositivo.')}});
+ btn(pay,'Copiar código Pix',async()=>{
+  if(Date.now()>=limit){expire();return}
+  try{await navigator.clipboard.writeText(r.code);if(field.isConnected)msg('Código copiado. Confira o destinatário no banco.')}
+  catch{if(field.isConnected){field.select();msg('Selecione Copiar no seu dispositivo.')}}
+ });
 }
 function loadSDK(){if(window.MercadoPago)return Promise.resolve();return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://sdk.mercadopago.com/js/v2';s.onload=resolve;s.onerror=reject;document.head.append(s);});}
 async function openPay(c,action){
@@ -120,7 +140,7 @@ async function openPay(c,action){
 }
 $('card-form').onsubmit=e=>e.preventDefault();
 $('close').onclick=()=>modal.close();modal.oncancel=e=>{if(busy)e.preventDefault()};
-modal.onclose=()=>{try{form?.unmount()}catch{}form=null;$('card-form').reset();pay.replaceChildren();load()};
+modal.onclose=()=>{clearTimeout(pixTimer);try{form?.unmount()}catch{}form=null;$('card-form').reset();pay.replaceChildren();load()};
 $('self').onclick=()=>{admin=false;render()};$('admin').onclick=()=>{admin=true;render()};$('refresh').onclick=load;
 db.auth.onAuthStateChange(e=>{if(['SIGNED_OUT','SIGNED_IN'].includes(e)){++seq;page=null;admin=false;content.replaceChildren();$('tabs').hidden=true;if(modal.open)modal.close();setTimeout(load,0)}});
 window.addEventListener('pageshow',e=>{if(e.persisted)load()});load();

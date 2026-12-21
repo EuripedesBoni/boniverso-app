@@ -106,7 +106,12 @@ Deno.serve(async req=>{
    if(!/^\d{1,32}$/.test(String(pix.id))||pix.external_reference!==id||pix.live_mode!==true||pix.payment_method_id!=='pix'||String(pix.collector_id)!=='2943659646'||pix.currency_id!=='BRL'||Number(pix.transaction_amount)!==p.price_cents/100||(mgmt&&contract.sub!=='pix_'+pix.id))throw Error('pix');
    if(!mgmt&&await rpc('bv_fin_pix_bind',{p_id:id,p_user:user.id,p_payment:String(pix.id)})!==true)throw Error('bind');
    const data=pix.point_of_interaction?.transaction_data;
-   return out({status:pix.status,expiry:pix.date_of_expiration,code:pix.status==='pending'?data?.qr_code:null,qr:pix.status==='pending'?data?.qr_code_base64:null});
+   const expiry=Date.parse(pix.date_of_expiration);
+   const waiting=pix.status==='pending'&&pix.status_detail==='pending_waiting_transfer';
+   const payable=waiting&&Number.isFinite(expiry)&&expiry>Date.now();
+   // Expiration hides the code. Only a provider-confirmed final state unlocks another checkout.
+   return out({status:waiting&&expiry<=Date.now()?'expired_waiting_confirmation':pix.status,
+    price_cents:p.price_cents,expiry:pix.date_of_expiration,code:payable?data?.qr_code:null,qr:payable?data?.qr_code_base64:null});
   }
   if(mgmt){
    if(contract.kind!=='monthly-v1')return out({error:'method'},409);

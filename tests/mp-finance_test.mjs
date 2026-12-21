@@ -5,13 +5,13 @@ const id='12345678-1234-4234-9234-123456789012';
 globalThis.fetch=async(url,opts)=>{
  const key=url.split('/').pop();
  if(key.startsWith('search?'))return Response.json({results:code===202?[]:[{id:987,external_reference:id}]});
- if(key==='987')return Response.json({id:987,external_reference:id,collector_id:code===203?3918020464:2943659646,live_mode:true,payment_method_id:'pix',currency_id:'BRL',transaction_amount:code===204?50:49.9,status:'pending'});
- if(key==='bv_fin_pix_bind'){assert.equal(code,201);return Response.json(true)}
+ if(key==='987')return Response.json({id:987,external_reference:id,collector_id:code===203?3918020464:2943659646,live_mode:true,payment_method_id:'pix',currency_id:'BRL',transaction_amount:code===204?50:49.9,status:code===207?'approved':'pending',status_detail:'pending_waiting_transfer',date_of_expiration:code===206?null:new Date(Date.now()+(code===205?-60000:60000)).toISOString()});
+ if(key==='bv_fin_pix_bind'){assert.ok([201,205,206,207].includes(code));return Response.json(true)}
  if(key==='orders'){
   const o=JSON.parse(opts.body);
   assert.equal(o.total_amount,'49.90');assert.equal(o.transactions.payments[0].payment_method.id,'pix');
   assert.equal(o.external_reference,id);
-  if(code>=201&&code<=204){o.transactions.payments[0].payment_method.qr_code='fixture';return Response.json({...o,id:'order'})}
+  if(code>=201&&code<=207){o.transactions.payments[0].payment_method.qr_code='fixture';return Response.json({...o,id:'order'})}
   assert.equal(opts.headers['X-Idempotency-Key'],id);
   if(code===0)throw Error('timeout');
   return Response.json(code===422?{error:'review',id:123}:{error:'declined'},{status:code});
@@ -33,6 +33,11 @@ for(code of [401,403,400,409,422,500,0]){
 code=201;assert.equal((await (await issue()).json()).code,'fixture');
 code=202;assert.equal((await (await issue()).json()).status,'indexing');
 for(code of [203,204])assert.equal((await issue()).status,503);
+for(code of [205,206,207]){
+ const r=await (await issue()).json();
+ assert.equal(r.code,null);assert.equal(r.qr,null);
+ if(code===205)assert.equal(r.status,'expired_waiting_confirmation');
+}
 const card={id,action:'card',card_token_id:'card-token-test-1234'};
 owns=false;assert.equal((await issue(card)).status,409);
 owns=true;assert.equal((await issue({...card,consent:false})).status,400);
