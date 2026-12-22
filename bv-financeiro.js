@@ -167,14 +167,14 @@ function render(){
  const s=el(content,'section');el(s,'h2','Assinatura e vencimento');profile(s,u,true);
  {
   const p=el(content,'section');el(p,'h2','Contratar ou renovar');
-  el(p,'p','O Pix mensal vale por um mês e exige novo pagamento ao vencer. O cartão mensal renova automaticamente com autorização. No anual, economize 10% no Pix à vista ou 5% no cartão em 12 parcelas sem juros, sem renovação automática. Fidelização anual de 12 meses. Após os sete dias de arrependimento, a saída por conveniência pode gerar multa de 10% sobre o saldo dos dias restantes. Mantém-se o desconto. Não há multa por falha da Alpha. O acesso começa quando o saldo é liberado pelo Mercado Pago.');
-  if(!page.legal_ready||!page.sales_ready)el(p,'p','Vendas fechadas. Consulte o contrato antes do lançamento.','wait');
+  el(p,'p','O Pix mensal vale por um mês e exige novo pagamento ao vencer. O cartão mensal renova automaticamente com autorização. Na nova oferta prevista, o Pix anual à vista tem 5% de desconto (arredondado a favor do aluno); no cartão anual, até 3 vezes sem juros, sem desconto, ou de 4 a 12 vezes com juros do comprador. O parcelamento depende de validação. O anual tem duração de 12 meses e não se renova automaticamente. Consulte a minuta de cancelamento. O acesso começa quando o saldo é liberado pelo Mercado Pago.');
+  el(p,'p','Vendas fechadas: novos preços e meios de pagamento em validação.','wait');linkTo(p,'Consultar a minuta das novas condições','./contrato-previa.html');
   const grid=el(p,'div',null,'plans');
   for(const plan of Object.keys(names)){
    const a=el(grid,'article');el(a,'h3',names[plan]);const monthly={basic:4990,plus:5990,prime:8990}[plan],unit=Math.floor(monthly*95/100);
    el(a,'p',{basic:'ENEM • 4 aulas ao vivo por mês, cinco competências, repertórios e correções revisadas.',plus:'Vestibulares e concursos • 2 aulas ao vivo por mês, gêneros textuais, argumentação e correções revisadas.',prime:'Todos os cursos comerciais do catálogo Premium • 6 aulas coletivas e 1 individual por mês, prioridade nas correções e plano de estudos personalizado.'}[plan]);
-   el(a,'strong','Mensal • '+money(monthly));el(a,'p','Melhor oferta • Pix anual de '+money(monthly*108/10)+' à vista com 10% de desconto.');el(a,'p','Anual no cartão • 5% de desconto • 12 × '+money(unit)+' sem juros. Total de '+money(12*unit)+'.');
-   btn(a,'Pix mensal',()=>openPay({plan},'pix'));btn(a,'Cartão mensal',()=>openPay({plan},'subscribe'),'alt');btn(a,'Pix anual • 10% de desconto',()=>openPay({plan},'yearPix'));btn(a,'Crédito anual em 12×',()=>openPay({plan},'annual'));
+   el(a,'strong','Mensal • '+money(monthly));el(a,'p','Melhor oferta • Pix anual de '+money(unit*12)+' à vista com 5% de desconto.');el(a,'p','Cartão anual previsto • 3 × '+money(monthly*4)+' sem juros (total '+money(monthly*12)+'); de 4 a 12× com juros do comprador, em validação.');
+   el(a,'p','Contratação indisponível até a validação dos novos valores.');
   }
  }
  const help=el(content,'section');el(help,'h2','Formas de pagamento');el(help,'p','A disponibilidade de cartão de débito para cobranças recorrentes depende do emissor e do Mercado Pago. No cartão mensal, o cancelamento interrompe as próximas cobranças e mantém o período já pago.');
@@ -241,7 +241,7 @@ async function openPay(c,action){
  try{
   if(action==='resumePix'){const r=await call(c,action);if(n===seq)showPix(r);return}
   if(cancel){msg('Interromper as próximas cobranças de '+money(c.price)+'? O período já pago será preservado.');btn(pay,'Confirmar cancelamento',e=>{e.target.disabled=true;send(c.price)},'danger');return}
-  if(!change&&(!page.legal_ready||!page.sales_ready)){msg('Contratações ainda fechadas. Nenhuma cobrança foi criada.');linkTo(pay,'Consultar contrato e políticas','./contrato.html');return}
+  if(!change){msg('Contratações ainda fechadas. Nenhuma cobrança foi criada.');linkTo(pay,'Consultar contrato e políticas','./contrato.html');return}
   const r=await call(c,yearPix?'yearPixConfig':annual?'annualConfig':change?'cardConfig':'config');if(n!==seq)return;
   if(yearPix?!(r.method==='pix-year-v1'&&r.price_cents==={basic:53892,plus:64692,prime:97092}[c.plan]):!r.public_key){msg('As vendas ainda estão fechadas. Nenhuma cobrança foi criada.');return}
   const price=r.price_cents;$('title').textContent+=' · '+money(price);
