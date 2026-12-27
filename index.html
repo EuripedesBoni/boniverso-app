@@ -39,6 +39,10 @@
 <style>
 .bv-plans-home{display:flex;align-items:center;gap:14px;padding:14px 18px;margin:14px 0;border-radius:16px;border:1px solid #deb256;background:#fff3d6;color:#12284a;text-decoration:none;line-height:1.35;box-sizing:border-box}
 .bv-plans-home span{flex:1;min-width:0}.bv-plans-home strong{display:block;font-size:18px}.bv-plans-home small{display:block;font-size:14px;color:#354a65}.bv-plans-home b{font-size:28px}.bv-plans-home:hover{background:#ffe8ae}.bv-plans-home:focus-visible{outline:3px solid #2464a8;outline-offset:3px}
+</style><style>
+.topbar .bv-quiz-shortcut{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:7px;min-width:42px;height:42px;padding:0 12px;box-sizing:border-box;color:#fff;background:#18365f;border:1px solid #d6b16f;border-radius:13px;font:600 14px system-ui;text-decoration:none}
+.bv-quiz-shortcut svg{color:#f2d493;flex:none}.bv-quiz-shortcut:focus-visible{outline:3px solid #d6b16f;outline-offset:2px}
+@media(max-width:1100px){.topbar .bv-quiz-shortcut{padding:0;flex-direction:column;gap:1px;font-size:10px;width:54px}.topbar .bv-quiz-shortcut svg{width:19px;height:19px}.topbar .topbar-left{min-width:0}.topbar .topbar-left>div:last-child{min-width:0;overflow:hidden}}
 </style></head>
 <body>
   <section id="bvStartup" aria-label="Inicialização do BoniVerso">
@@ -73,7 +77,7 @@
           <button class="icon-btn menu-button" id="menuToggle" aria-label="Abrir menu de navegação" title="Menu"><span data-icon="menu" aria-hidden="true"></span></button>
           <div><div class="breadcrumb">INSTITUTO RSB EDUCAÇÃO <span class="bread-slash">/</span> <span id="breadcrumb">Início</span></div><div class="top-greeting" id="topGreeting">Olá, estudante <span>✦</span></div></div>
         </div>
-        <div class="top-actions"><span class="demo-pill"><span class="pulse-dot"></span> Protótipo funcional</span><button class="top-search" id="searchButton"><span data-icon="search"></span><span>Buscar cursos</span><kbd>⌕</kbd></button><button class="circle-button" id="notifications" title="Avisos"><span data-icon="bell"></span></button><button class="top-avatar" id="topAvatar" title="Abrir perfil">E</button></div>
+        <div class="top-actions"><span class="demo-pill"><span class="pulse-dot"></span> Protótipo funcional</span><button class="top-search" id="searchButton"><span data-icon="search"></span><span>Buscar cursos</span><kbd>⌕</kbd></button><a class="bv-quiz-shortcut" href="./questoes-v2.html" title="Banco de questões"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="3"/><path d="m6 8 1.5 1.5L10 6.5M13 8h5M6 15l1.5 1.5 2.5-3M13 15h5"/></svg>Questões</a><button class="circle-button" id="notifications" title="Avisos"><span data-icon="bell"></span></button><button class="top-avatar" id="topAvatar" title="Abrir perfil">E</button></div>
       </header>
       <main id="view" aria-live="polite"></main>
       <footer class="footer"><span>© <span id="thisYear"></span> BoniVerso · Uma plataforma RSB Educação</span><span>Seu universo de conhecimento. ✦</span></footer>
