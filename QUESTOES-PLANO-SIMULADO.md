@@ -12,3 +12,16 @@
 - O servidor agora exige matrícula vigente ou assinatura ativa compatível para estudantes, mesmo em cursos gratuitos (matrícula na turma gratuita vinculada também é aceita). Mantidas as restrições individuais e o escopo dos professores.
 - 39 questões iniciais: 30 autorais, 9 oficiais por referência; 8 eixos temáticos. Filtros por eixo e competência são independentes.
 - Testes de banco reexecutados após o reforço de permissões e cota. Verificação real do painel docente publicada; nenhuma chamada paga à Luna foi disparada durante os testes.
+
+## Banco ampliado: 1.000 questões
+- 991 autorais e 9 oficiais por referência; novas questões com estímulos textuais, infográficos de dados fictícios, painéis didáticos de charge/tirinha e trechos literários autorais.
+- Questões relacionadas a um mesmo texto de apoio avaliam habilidades distintas. Nenhuma questão autoral é apresentada como questão de banca oficial.
+- Verificação estrutural automatizada: alternativas distintas, gabarito válido, justificativa por alternativa e enunciados distintos; não substitui a revisão pedagógica individual pelo professor.
+- Filtros por formato, assunto e eixo temático, suporte a estímulos e revisão docente paginada do banco. Administrador pode editar autorais ou retirar questões de circulação, preservando tentativas anteriores.
+
+## Questões na própria plataforma, treinos e vitrine comercial
+- Catálogo de 1.000 publicadas: 985 autorais e 15 inéditas inspiradas em habilidades de provas reais (Verbena 2026, FUVEST 2027, ENEM 2025); referências anteriores somente por PDF retiradas de novas tentativas. Não há transcrição oficial automática de conteúdo sem autorização.
+- Importação oficial sob revisão: enunciado, texto de apoio, imagem PNG/JPG/WebP autorizada (até 200 KB), descrição acessível, quatro ou cinco alternativas, justificativas, banca, ano, links de fonte/gabarito. Só após publicação administrativa aparece no treino. Fonte opcional ao aluno após resposta.
+- Treinos com 10, 15 ou 20 questões, validados no servidor. Se o filtro tiver menos itens, o treino terá menos. Cota Luna de 10 inéditas por semana permanece independente.
+- Simulado semanal: edição e exclusão de rascunhos, inclusão/remoção da quinta alternativa, cancelamento de liberação futura sem tentativas e nova aprovação. Provas liberadas ou respondidas protegidas.
+- Vitrine dos três planos: banco, quantidade de treinos, simulado semanal, cota Luna e plano mensal; preços/condições existentes preservados. Plano gerado mensalmente é distinto do plano com acompanhamento individual do Premium.

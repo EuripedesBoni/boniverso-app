@@ -1,0 +1,33 @@
+{
+  "additional": 961,
+  "distinct": 961,
+  "topic": {
+    "Interpretação e compreensão textual": 308,
+    "Coesão e coerência": 80,
+    "Gêneros e tipologias textuais": 148,
+    "Semântica e intertextualidade": 107,
+    "Variação linguística e funções da linguagem": 92,
+    "Literatura": 86,
+    "Gramática aplicada ao texto": 140
+  },
+  "format": {
+    "Reportagem": 300,
+    "Infográfico": 160,
+    "Charge": 40,
+    "Tirinha": 40,
+    "Trecho literário": 111,
+    "Questão contextualizada": 140,
+    "Texto de circulação social": 98,
+    "Diálogo": 72
+  },
+  "axis": {
+    "Educação": 172,
+    "Tecnologia e mídia": 123,
+    "Meio ambiente": 120,
+    "Saúde": 90,
+    "Cidadania e direitos": 140,
+    "Cultura e sociedade": 157,
+    "Trabalho e economia": 99,
+    "Técnica de escrita": 60
+  }
+}
