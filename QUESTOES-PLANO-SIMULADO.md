@@ -25,3 +25,5 @@
 - Treinos com 10, 15 ou 20 questões, validados no servidor. Se o filtro tiver menos itens, o treino terá menos. Cota Luna de 10 inéditas por semana permanece independente.
 - Simulado semanal: edição e exclusão de rascunhos, inclusão/remoção da quinta alternativa, cancelamento de liberação futura sem tentativas e nova aprovação. Provas liberadas ou respondidas protegidas.
 - Vitrine dos três planos: banco, quantidade de treinos, simulado semanal, cota Luna e plano mensal; preços/condições existentes preservados. Plano gerado mensalmente é distinto do plano com acompanhamento individual do Premium.
+
+- Ajuste final: treinos de 5, 10, 15 ou 20 questões, com validação no servidor.
