@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 const ALLOWED = new Set(["https://app.boniverso.com.br","https://euripedesboni.github.io"]);
 const base='https://api.apidasquestoes.com.br/api/v1/';
 let refs:any;
+const counts=new Map<string,{until:number,total:number}>();
 Deno.serve(async req=>{
  const origin=req.headers.get("origin")||"";
  const headers={"Content-Type":"application/json","Access-Control-Allow-Origin":ALLOWED.has(origin)?origin:"https://app.boniverso.com.br","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
@@ -56,20 +57,40 @@ Deno.serve(async req=>{
  release=()=>budget(0,res.id,0);
  const key=await service('read');
  const list=await api('questoes?'+qs,key);
+ let cost=list.content.length;
+ const reconcile=async(delivered:number)=>{const {error}=await svc.rpc('bv_ext_reconcile',{u:user.id,reservation:res.id,delivered,cost});if(error)throw Error('db');release=null};
  const items:any[]=[];
  for(let i=0;i<list.content.length;i+=5){
  const group=await Promise.all(list.content.slice(i,i+5).map(async(q:any)=>{
  if(!Number.isSafeInteger(q.id)||q.anulada||!Array.isArray(q.options)||![2,3,4,5].includes(q.options.length)||!q.enunciado||q.options.some((o:any)=>!o.text||!o.key)||body.year&&String(q.ano)!==String(body.year)||board&&q.banca?.id&&q.banca.id!==board.id)return null;
- let ans;try{ans=await api('questoes/'+q.id+'/gabarito',key)}catch(e){if(e.message==='404')return null;throw e}
+ cost++;let ans;try{ans=await api('questoes/'+q.id+'/gabarito',key)}catch(e){if(e.message==='404')return null;throw e}
  const ci=q.options.findIndex((o:any)=>String(o.key).toLowerCase()===String(ans.resposta).toLowerCase());
  if(ci<0||ans.anulada||Number(ans.id)!==q.id)return null;
  const label=(v:any)=>typeof v==='string'?v:v?.label||v?.nome;
  return {provider:'adq',id:'adq-'+q.id,origin:'API das Questões',board:label(q.banca)||board?.label||'Concurso',topic:topic?.label||label(q.topicos?.[0])||'Língua Portuguesa',exam_year:q.ano,difficulty:label(q.dificuldade),prompt:q.enunciado,stimulus:{type:'adq',body:q.textoBase?.texto||'',title:label(q.prova)||label(q.instituicao)||''},options:q.options.map((o:any)=>o.text),correct_index:ci,explanations:[]}
  }));items.push(...group.filter(Boolean))
  }
- if(!items.length){await release();release=null;return reply({empty:true,total:list.totalElements})}
+ if(!items.length){
+ await reconcile(0);
+ const alternatives=[];
+ if(!list.totalElements&&page===0){
+ for(const [keyName,drop] of [['topicoId','topic'],['bancaId','board'],['ano','year']]){
+ if(!qs.has(keyName))continue;
+ const probe=new URLSearchParams(qs);probe.delete(keyName);probe.set('size','1');
+ const path='questoes?'+probe;
+ let hit=counts.get(path);
+ if(!hit||hit.until<Date.now()){
+ try{const hold=await budget(1);if(hold.error)break;
+ const sample=await api(path,key);hit={total:Number(sample.totalElements),until:Date.now()+600000};
+ if(counts.size>400)counts.clear();counts.set(path,hit)}catch{continue}
+ }
+ if(hit.total>0)alternatives.push({drop,total:hit.total})
+ }
+ }
+ return reply({empty:true,total:list.totalElements,pages:list.totalPages,alternatives})
+ }
  const attempt=await service('attempt',{uid:user.id,course,items});
- release=null;await budget(0,res.id,items.length);
+ await reconcile(items.length);
  return reply({...attempt,total:list.totalElements,pages:list.totalPages});
  }catch(e){if(release)await release().catch(()=>{});const msg:Record<string,string>={'401':'Chave recusada. Confira a configuração.','402':'Acesso do fornecedor expirado ou pendente.','403':'Acesso recusado pelo fornecedor.','429':'Cota do fornecedor atingida.','gate':'Verifique o curso ou aguarde a renovação do limite do piloto.'};return reply({error:msg[e.message]||'Consulta indisponível. O banco próprio continua disponível.'})}
 });

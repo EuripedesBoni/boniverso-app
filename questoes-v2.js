@@ -23,7 +23,7 @@ async function loadPlan(month){const host=$('planContent');host.replaceChildren(
 function filterPayload(mode){return {course_id:course,mode,topic:$('topic').value,axis:$('axis').value,format:$('bankFormat').value,board:$('board').value,year:$('year').value,difficulty:$('difficulty').value,origin:$('origin').value,count:Number($('count').value)}}
 async function start(mode){if(!course||busy)return;busy=true;status('Preparando questões…');try{const r=await rpc('start',filterPayload(mode));if(r.empty){status(mode==='erros'?'Você não tem erros registrados com esses filtros. Tente outro assunto ou inicie um treino.':'O acervo mudou. Atualize a página para conferir as opções disponíveis.',true);return}openQuiz(r);status('Treino iniciado.')}catch(e){status(friendly(e),true)}finally{busy=false}}
 let draftChoices={};
-function openQuiz(r){if(r.questions[0]?.expired){status("Consulta expirada. Inicie outro treino.",true);return}current=r;answers=r.answers||{};draftChoices={};index=r.questions.findIndex(q=>!answers[q.id]);if(index<0)index=r.questions.length-1;$('quiz').hidden=false;renderQuiz();$('quiz').scrollIntoView({behavior:'smooth',block:'start'})}
+function openQuiz(r){if(!r.questions[0]?.provider)$('studentAi').after($('quiz'));if(r.questions[0]?.expired){status("Consulta expirada. Inicie outro treino.",true);return}current=r;answers=r.answers||{};draftChoices={};index=r.questions.findIndex(q=>!answers[q.id]);if(index<0)index=r.questions.length-1;$('quiz').hidden=false;renderQuiz();$('quiz').scrollIntoView({behavior:'smooth',block:'start'})}
 
 function renderStimulus(s){
  if(!s||typeof s!=='object')return null;const wrap=el('figure',undefined,'stimulus');wrap.append(el('figcaption',s.label||'Material de apoio','stimulus-caption'),el('h3',s.title||'Texto de apoio'));
@@ -115,14 +115,28 @@ async function extPanel(){
  balance(state.quota);
  $('extSave').onclick=async()=>{const input=$('extToken');$('extSave').disabled=true;try{await extCall('setup',{key:input.value.trim()});$('extConfig').open=false;await extPanel()}catch(e){msg.textContent=e.message}finally{input.value='';$('extSave').disabled=false}};
  $('extOpen').onclick=async()=>{try{const r=await extCall('catalog');for(const [id,rows,label] of [['extBoard',r.boards,'Todas as bancas'],['extTopic',r.topics,'Todos os tópicos']])$(id).replaceChildren(option('',label),...rows.sort((a,b)=>a.label.localeCompare(b.label,'pt-BR')).map(o=>option(String(o.id),o.label)));$('extFilters').hidden=false;$('extOpen').hidden=true}catch(e){msg.textContent=e.message}};
- let page=0;
- async function run(next){if(busy||!course)return;busy=true;const c=course;msg.textContent='Conferindo questões e gabaritos…';$('extGo').disabled=true;try{
+ let page=0;const choices=$('extOptions');
+ async function run(next){if(busy||!course)return;busy=true;choices.replaceChildren(el('p','Buscando questões e conferindo gabaritos…'));$('extNext').hidden=true;const filters=['extBoard','extTopic','extYear','extCount'].map($);filters.forEach(s=>s.disabled=true);const c=course;msg.textContent='Conferindo questões e gabaritos…';$('extGo').disabled=true;try{
  const r=await extCall('start',{board:$('extBoard').value,topic:$('extTopic').value,year:$('extYear').value,count:Number($('extCount').value),page:next});if(c!==course)return;
- if(r.empty){msg.textContent='Nenhuma questão válida nesta seleção. Altere a banca, o tópico ou o ano.';return}
+ choices.replaceChildren();
+ if(r.empty){
+ msg.textContent='Nenhuma questão foi descontada do seu saldo pessoal.';
+ const names={topic:'extTopic',board:'extBoard',year:'extYear'};
+ const label=id=>$(id).selectedOptions[0].textContent;
+ const active=Object.values(names).filter(id=>$(id).value);
+ choices.append(el('strong',r.total?'Este lote não tem itens válidos com gabarito.':'Sem questões para esta combinação.'),el('p',active.map(label).join(' · ')));
+ for(const alt of r.alternatives||[]){
+ const id=names[alt.drop],keep=active.filter(k=>k!==id).map(label);
+ const title=keep.length?'Treinar com '+keep.join(' · '):'Treinar com todas as provas';
+ choices.append(nodeButton(title+' ('+alt.total+')',()=>{if(busy)return;$(id).value='';run(0)}))}
+ if(next+1<r.pages)choices.append(nodeButton('Ver próximo lote',()=>run(next+1)));
+ choices.append(nodeButton('Limpar filtros',()=>{active.forEach(id=>$(id).value='');choices.replaceChildren();msg.textContent='Escolha os filtros para um novo treino.';$('extBoard').focus()}));
+ choices.scrollIntoView({block:'nearest'});return}
+ $('extPanel').after($('quiz'));
  page=next;$('extNext').hidden=page+1>=r.pages;msg.textContent=r.total+' resultados do fornecedor · '+r.questions.length+' questões neste treino. Gabarito após confirmar. Sem comentários da Luna.';openQuiz(r)
- }catch(e){msg.textContent=e.message}finally{busy=false;$('extGo').disabled=false;try{const stat=await extCall('status');if(course===c)balance(stat.quota)}catch{}}}
+ }catch(e){choices.replaceChildren(el('p',e.message));msg.textContent=e.message}finally{filters.forEach(s=>s.disabled=false);busy=false;$('extGo').disabled=false;try{const stat=await extCall('status');if(course===c)balance(stat.quota)}catch{}}}
  $('extGo').onclick=()=>run(0);$('extNext').onclick=()=>run(page+1);
- $('extFilters').onchange=()=>{$('extNext').hidden=true;page=0}
+ $('extFilters').onchange=()=>{choices.replaceChildren();$('extNext').hidden=true;page=0}
  }catch(e){msg.textContent=e.message}
 }
 async function boot(){try{if(!cfg.supabaseUrl||!cfg.supabasePublishableKey)throw Error('Configuração indisponível.');db=createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});const {data:{user},error}=await db.auth.getUser();if(error||!user){status('Entre na sua conta BoniVerso para continuar.',true);return}catalog=await rpc('catalog');staff=catalog.role;if($('bankSummary')&&Number.isInteger(catalog.total))$('bankSummary').textContent=String(catalog.total)+' questões disponíveis · prioridade para o novo acervo de Língua Portuguesa e Redação em modelo de concurso, ENEM e vestibular.';configureCourses();fill('topic',catalog.topics||topics,'Todos os assuntos');fill('axis',catalog.axes||axes,'Todos os eixos');fill('bankFormat',catalog.formats||[],'Todos os formatos');fill('aiAxis',axes);fill('staffAxis',axes);fill('board',catalog.boards||[],'Todas as bancas');fill('year',catalog.years||[],'Todos os anos');setupFacets(catalog.facets);fill('aiTopic',topics);fill('staffTopic',topics);fill('reviewTopic',catalog.topics||topics,'Todos');fill('reviewFormat',catalog.formats||[],'Todos');$('studentAi').hidden=staff!=='student';if(['teacher','admin'].includes(staff)){

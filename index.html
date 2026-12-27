@@ -43,7 +43,16 @@
 .topbar .bv-quiz-shortcut{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:7px;min-width:42px;height:42px;padding:0 12px;box-sizing:border-box;color:#fff;background:#18365f;border:1px solid #d6b16f;border-radius:13px;font:600 14px system-ui;text-decoration:none}
 .bv-quiz-shortcut svg{color:#f2d493;flex:none}.bv-quiz-shortcut:focus-visible{outline:3px solid #d6b16f;outline-offset:2px}
 @media(max-width:1100px){.topbar .bv-quiz-shortcut{padding:0;flex-direction:column;gap:1px;font-size:10px;width:54px}.topbar .bv-quiz-shortcut svg{width:19px;height:19px}.topbar .topbar-left{min-width:0}.topbar .topbar-left>div:last-child{min-width:0;overflow:hidden}}
-</style></head>
+</style><style>
+@media(max-width:740px){
+body.bv-bottom-ready .topbar .bv-quiz-shortcut{display:none!important}
+#mobileBottom.mobile-bottom{gap:0!important;padding-left:2px!important;padding-right:2px!important}
+#mobileBottom.mobile-bottom>.mobile-nav-link,#mobileBottom.mobile-bottom>#bvLiveMobile{font-size:clamp(8px,2.15vw,10px)!important;padding-inline:0!important;letter-spacing:-.15px}
+#mobileBottom.mobile-bottom>#bvBottomQuestions{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;text-decoration:none;color:#214e89}
+#mobileBottom.mobile-bottom>#bvBottomQuestions svg{background:#e6efff;color:#1e58a6;border-radius:12px;box-sizing:content-box}
+#mobileBottom.mobile-bottom>.mobile-nav-link>span{white-space:nowrap!important}
+#mobileBottom.mobile-bottom>.mobile-nav-link:has(+ #bvLiveMobile){flex-grow:1.23!important}
+}</style></head>
 <body>
   <section id="bvStartup" aria-label="Inicialização do BoniVerso">
     <div class="bv-start-inner"><img src="./icon-192.png" alt="BoniVerso" width="88" height="88"><h1>Boni<span>Verso</span></h1><p class="bv-start-brand">RSB Educação</p><div class="bv-start-spinner" id="bvStartupSpinner" aria-hidden="true"></div><p id="bvStartupStatus" role="status" aria-live="polite">Verificando sua sessão…</p><button id="bvStartupRetry" type="button" hidden> Tentar novamente </button></div>
@@ -170,5 +179,12 @@ db.auth.onAuthStateChange(()=>setTimeout(refreshContact,0));refreshContact();
 
 db.auth.onAuthStateChange(()=>{setTimeout(checkInfra,0)});checkInfra();
 </script>
-<script>if(new URLSearchParams(location.search).get('session_replaced')==='1'){sessionStorage.removeItem('bv-session-replaced');history.replaceState(null,'',location.pathname);alert('Sua sessão foi encerrada porque sua conta foi acessada em outro dispositivo. Entre novamente se desejar continuar.');}</script></body>
+<script>if(new URLSearchParams(location.search).get('session_replaced')==='1'){sessionStorage.removeItem('bv-session-replaced');history.replaceState(null,'',location.pathname);alert('Sua sessão foi encerrada porque sua conta foi acessada em outro dispositivo. Entre novamente se desejar continuar.');}</script><script>
+(()=>{const bar=document.getElementById('mobileBottom'),src=document.querySelector('.bv-quiz-shortcut');if(!bar||!src)return;
+function sync(){if(!bar.querySelector('#bvBottomQuestions')&&bar.children.length){
+ const a=document.createElement('a');a.id='bvBottomQuestions';a.href='./questoes-v2.html?rev=verbena4';a.className='mobile-nav-link';const title=document.createElement('span');title.textContent='Questões';a.append(src.querySelector('svg').cloneNode(true),title);
+ const target=[...bar.children].find(x=>/Desempenho/i.test(x.textContent))||bar.querySelector('#bvLiveMobile');bar.insertBefore(a,target||null)}
+document.body.classList.toggle('bv-bottom-ready',!!bar.querySelector('#bvBottomQuestions')&&getComputedStyle(bar).display!=='none')}
+new MutationObserver(sync).observe(bar,{childList:true});window.addEventListener('resize',sync);sync()})();
+</script></body>
 </html>
