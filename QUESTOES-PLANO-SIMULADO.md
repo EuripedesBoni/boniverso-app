@@ -26,4 +26,4 @@
 - Simulado semanal: edição e exclusão de rascunhos, inclusão/remoção da quinta alternativa, cancelamento de liberação futura sem tentativas e nova aprovação. Provas liberadas ou respondidas protegidas.
 - Vitrine dos três planos: banco, quantidade de treinos, simulado semanal, cota Luna e plano mensal; preços/condições existentes preservados. Plano gerado mensalmente é distinto do plano com acompanhamento individual do Premium.
 
-- Ajuste final: treinos de 5, 10, 15 ou 20 questões, com validação no servidor.
+- Ajuste final: 5, 10, 15 ou 20 por treino. Nenhum link de caderno/gabarito é enviado ao aluno; versão antiga recebe texto de apoio dentro do próprio enunciado.
