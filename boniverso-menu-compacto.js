@@ -85,7 +85,7 @@
   const k=source?.dataset.id||'',r=source?route(source):'',id=source?.id||'',s=(label+' '+r+' '+id).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const fixed={home:'home',admin:'home',editor:'book',courses:'book',planner:'calendar',essays:'pen',performance:'chart',plans:'credit',profile:'user',roadmap:'layers'};
   if(fixed[k])return fixed[k];
-  for(const [re,icon] of [[/fila de redac|fila de correc|validacoes do professor|validacoes pendentes/,'clipboard'],[/lixeira/,'trash'],[/luna|calibracao|auditoria/,'moon'],[/redac|proposta/,'file'],[/notifica|avisos/,'bell'],[/mensagen/,'mail'],[/comunicacao|forum/,'message'],[/ensino|curso|repertorio|materia/,'book'],[/celular/,'phone'],[/seguranca|privacidade/,'shield'],[/minha conta|perfil/,'user'],[/turma|aluno|matricula|cadastro/,'people'],[/ao vivo|online|live-central/,'video'],[/video|gravac/,'play'],[/calendario|diario|planejamento/,'calendar'],[/desempenho|diagnostico|infraestrutura/,'chart'],[/administracao|configuracao/,'settings'],[/ferramenta/,'layers']])if(re.test(s))return icon;
+  for(const [re,icon] of [[/questoes|simulado/,'clipboard'],[/plano de estudos/,'calendar'],[/fila de redac|fila de correc|validacoes do professor|validacoes pendentes/,'clipboard'],[/lixeira/,'trash'],[/luna|calibracao|auditoria/,'moon'],[/redac|proposta/,'file'],[/notifica|avisos/,'bell'],[/mensagen/,'mail'],[/comunicacao|forum/,'message'],[/ensino|curso|repertorio|materia/,'book'],[/celular/,'phone'],[/seguranca|privacidade/,'shield'],[/minha conta|perfil/,'user'],[/turma|aluno|matricula|cadastro/,'people'],[/ao vivo|online|live-central/,'video'],[/video|gravac/,'play'],[/calendario|diario|planejamento/,'calendar'],[/desempenho|diagnostico|infraestrutura/,'chart'],[/administracao|configuracao/,'settings'],[/ferramenta/,'layers']])if(re.test(s))return icon;
   return 'spark';
  }
  function iconNode(key,cls='bv-menu-icon'){const span=document.createElement('span');span.className=cls;span.setAttribute('aria-hidden','true');span.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+(paths[key]||paths.spark)+'</svg>';return span;}
@@ -117,6 +117,8 @@
    const item=makeLink(name,n,n.tagName==='A'&&n.id!=='bvContactNav'?n.href:null);if(n.hasAttribute('data-bv-messages-link')){const originalBadge=n.querySelector('.bv-msg-unread-badge');if(originalBadge&&!originalBadge.hidden&&Number.parseInt(originalBadge.textContent,10)>0){const badge=document.createElement('span');badge.className='bv-compact-counter';badge.textContent=originalBadge.textContent;item.append(badge);}}
    if(k==='plans'&&!staff){item.classList.add('bv-plans-highlight');root.firstElementChild?.after(item);if(!item.parentNode)root.append(item)}else if(g==='priority')root.append(item);else grouped.get(g)?.push(item);
   }
+  root.append(makeLink('Questões',null,'./questoes.html'));
+  grouped.get(groups[0]).unshift(makeLink('Meu plano de estudos',null,'./questoes.html?aba=plano'),makeLink('Simulado semanal',null,'./questoes.html?aba=simulado'));
   if(!seen.has('route:financeiro.html'))grouped.get(groups[2]).unshift(makeLink('Financeiro',null,'./financeiro.html'));
   if(!seen.has('route:calendario-aulas.html'))grouped.get(groups[0]).unshift(makeLink('Calendário de aulas',null,'./calendario-aulas.html'));
   if(staff){
