@@ -118,7 +118,8 @@
    if(k==='plans'&&!staff){item.classList.add('bv-plans-highlight');root.firstElementChild?.after(item);if(!item.parentNode)root.append(item)}else if(g==='priority')root.append(item);else grouped.get(g)?.push(item);
   }
   root.append(makeLink('Questões',null,'./questoes.html'));
-  grouped.get(groups[0]).unshift(makeLink('Meu plano de estudos',null,'./questoes.html?aba=plano'),makeLink('Simulado semanal',null,'./questoes.html?aba=simulado'));
+  if(!staff)grouped.get(groups[0]).unshift(makeLink('Meu plano de estudos',null,'./questoes.html?aba=plano'));
+  grouped.get(groups[0]).unshift(makeLink('Simulado semanal',null,'./questoes.html?aba=simulado'));
   if(!seen.has('route:financeiro.html'))grouped.get(groups[2]).unshift(makeLink('Financeiro',null,'./financeiro.html'));
   if(!seen.has('route:calendario-aulas.html'))grouped.get(groups[0]).unshift(makeLink('Calendário de aulas',null,'./calendario-aulas.html'));
   if(staff){

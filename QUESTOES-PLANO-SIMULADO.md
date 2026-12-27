@@ -7,3 +7,8 @@
 - Simulado: cada curso/domingo pode ter uma avaliação, 1–30 questões. O professor gera lotes da Luna e revisa manualmente; salva e aprova. Liberação à meia-noite de domingo (horário de Brasília), início até sábado; uma tentativa de 60 minutos por aluno, salvamento de respostas, nota 0–10 e gabarito só após entrega. O cron encerra tentativas expiradas a cada minuto. Professor consulta notas conforme escopo de turma; administrador gerencia liberação dos cursos.
 - Testes SQL em tests/study-rollback.sql e tests/weekly-rollback.sql: executados em transações revertidas; nenhum envio, nota ou tentativa de aluno alterado. Teste UI mock disponível para execução com Playwright e Chromium instalados.
 - A primeira avaliação real depende da elaboração e aprovação do professor. Nenhuma avaliação revisada foi inventada nem publicada automaticamente.
+
+## Atualização: acesso e eixos temáticos
+- O servidor agora exige matrícula vigente ou assinatura ativa compatível para estudantes, mesmo em cursos gratuitos (matrícula na turma gratuita vinculada também é aceita). Mantidas as restrições individuais e o escopo dos professores.
+- 39 questões iniciais: 30 autorais, 9 oficiais por referência; 8 eixos temáticos. Filtros por eixo e competência são independentes.
+- Testes de banco reexecutados após o reforço de permissões e cota. Verificação real do painel docente publicada; nenhuma chamada paga à Luna foi disparada durante os testes.

@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 const ALLOWED = new Set(["https://app.boniverso.com.br","https://euripedesboni.github.io"]);
 const TOPICS=["Norma-padrão","Interpretação do tema","Tese e estrutura","Coesão e coerência","Argumentação e repertório","Proposta de intervenção","Gêneros textuais"];
+const AXES=["Técnica de escrita","Educação","Tecnologia e mídia","Meio ambiente","Saúde","Cidadania e direitos","Cultura e sociedade","Trabalho e economia"];
 const DIFFICULTIES=["Básico","Intermediário","Avançado"];
 const uuid=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const model="gpt-6-luna";
@@ -21,6 +22,7 @@ Deno.serve(async req=>{
  if(authError||!user)return reply({error:"Sessão inválida."},401);
  const body=await req.json().catch(()=>null);
  if(!body||!["student","staff"].includes(body.mode)||!TOPICS.includes(body.topic)||!DIFFICULTIES.includes(body.difficulty))return reply({error:"Selecione assunto e dificuldade válidos."},400);
+ const axis=body.axis||AXES[0];if(!AXES.includes(axis))return reply({error:"Eixo temático inválido."},400);
  const n=body.count;
  if(!Number.isInteger(n)||n<1||n>(body.mode==="staff"?10:5))return reply({error:"Quantidade inválida."},400);
  let reserve:any=null;
@@ -37,7 +39,7 @@ Deno.serve(async req=>{
   method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},
   body:JSON.stringify({model,store:false,reasoning:{effort:"low"},max_output_tokens:700*n+400,
    input:[{role:"system",content:"Você é a Luna, assistente pedagógica do BoniVerso. Crie exercícios inéditos de múltipla escolha em português do Brasil para prática de redação e língua portuguesa. Cada questão tem 4 alternativas distintas, uma única resposta inequívoca e justificativas pedagógicas individualizadas para cada alternativa, correta ou incorreta. Enunciado autossuficiente e conciso, exemplos originais, não reproduza questões de terceiros, não invente dados, editais ou autoridades. Não atribua questão a banca oficial. Se for proposta de intervenção, explicite o contexto do ENEM; não imponha esse critério em concurso genérico. Mantenha explicações de 1 ou 2 frases. Revise a consistência do gabarito antes de responder."},
-    {role:"user",content:JSON.stringify({quantidade:n,tema:body.topic,dificuldade:body.difficulty})}],
+    {role:"user",content:JSON.stringify({quantidade:n,tema:body.topic,eixo_tematico:axis,dificuldade:body.difficulty})}],
    text:{format:{type:"json_schema",name:"boniverso_questions",strict:true,schema:{type:"object",properties:{questions:{type:"array",items:{type:"object",properties:{prompt:{type:"string"},options:{type:"array",items:{type:"string"}},correct_index:{type:"integer"},explanations:{type:"array",items:{type:"string"}}},required:["prompt","options","correct_index","explanations"],additionalProperties:false}}},required:["questions"],additionalProperties:false}}}}),
   signal:AbortSignal.timeout(55000)
  });
@@ -47,7 +49,7 @@ Deno.serve(async req=>{
  const items=JSON.parse(raw||"{}").questions;
  const valid=(q:any)=>typeof q?.prompt==="string"&&q.prompt.trim().length>=15&&q.prompt.length<=2500&&Array.isArray(q.options)&&q.options.length===4&&q.options.every((x:any)=>typeof x==="string"&&x.trim().length>=1&&x.length<=900)&&new Set(q.options.map((x:string)=>x.trim().toLowerCase())).size===4&&Number.isInteger(q.correct_index)&&q.correct_index>=0&&q.correct_index<=3&&Array.isArray(q.explanations)&&q.explanations.length===4&&q.explanations.every((x:any)=>typeof x==="string"&&x.trim().length>=8&&x.length<=1000);
  if(!Array.isArray(items)||items.length!==n||!items.every(valid)||new Set(items.map((q:any)=>q.prompt.trim().toLowerCase())).size!==n)return reply({error:"A Luna retornou questões incompletas. Tente em outra oportunidade."},502);
- const questions=items.map((q:any)=>({...q,topic:body.topic,difficulty:body.difficulty,origin:"Luna"}));
+ const questions=items.map((q:any)=>({...q,topic:body.topic,axis,difficulty:body.difficulty,origin:"Luna"}));
  if(body.mode==="staff")return reply({questions});
  const service=createClient(dbUrl,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false}});
  const {data,error}=await service.rpc("bv_student_ai_commit_v1",{r:reserve.reservation,u:user.id,c:body.course_id,items:questions});
