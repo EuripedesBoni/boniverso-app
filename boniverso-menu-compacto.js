@@ -117,9 +117,9 @@
    const item=makeLink(name,n,n.tagName==='A'&&n.id!=='bvContactNav'?n.href:null);if(n.hasAttribute('data-bv-messages-link')){const originalBadge=n.querySelector('.bv-msg-unread-badge');if(originalBadge&&!originalBadge.hidden&&Number.parseInt(originalBadge.textContent,10)>0){const badge=document.createElement('span');badge.className='bv-compact-counter';badge.textContent=originalBadge.textContent;item.append(badge);}}
    if(k==='plans'&&!staff){item.classList.add('bv-plans-highlight');root.firstElementChild?.after(item);if(!item.parentNode)root.append(item)}else if(g==='priority')root.append(item);else grouped.get(g)?.push(item);
   }
-  root.append(makeLink('Questões',null,'./questoes.html'));
-  if(!staff)grouped.get(groups[0]).unshift(makeLink('Meu plano de estudos',null,'./questoes.html?aba=plano'));
-  grouped.get(groups[0]).unshift(makeLink('Simulado semanal',null,'./questoes.html?aba=simulado'));
+  root.append(makeLink('Questões',null,'./questoes-v2.html'));
+  if(!staff)grouped.get(groups[0]).unshift(makeLink('Meu plano de estudos',null,'./questoes-v2.html?aba=plano'));
+  grouped.get(groups[0]).unshift(makeLink('Simulado semanal',null,'./questoes-v2.html?aba=simulado'));
   if(!seen.has('route:financeiro.html'))grouped.get(groups[2]).unshift(makeLink('Financeiro',null,'./financeiro.html'));
   if(!seen.has('route:calendario-aulas.html'))grouped.get(groups[0]).unshift(makeLink('Calendário de aulas',null,'./calendario-aulas.html'));
   if(staff){
