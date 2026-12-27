@@ -52,7 +52,9 @@ Deno.serve(async req=>{
  const board=pick(refs.boards,body.board),topic=pick(refs.topics,body.topic);
  if(body.board&&!board||body.topic&&!topic||body.year&&!/^(19|20)\d{2}$/.test(body.year))return reply({error:'Confira os filtros.'});
  if(board)qs.set('bancaId',board.id);if(topic)qs.set('topicoId',topic.id);if(body.year)qs.set('ano',body.year);
- if(!g.allowed)return reply({error:'Selecione um curso autorizado.'});
+ const preview=body.preview===true&&['teacher','admin'].includes(g.role);
+ if(body.preview===true&&!preview)return reply({error:'Acesso docente necessário.'},403);
+ if(!preview&&!g.allowed)return reply({error:'Selecione um curso autorizado.'});
  const res=await budget(n);if(res.error)return reply({error:res.error+' O banco próprio continua disponível.'});
  release=()=>budget(0,res.id,0);
  const key=await service('read');
@@ -89,6 +91,7 @@ Deno.serve(async req=>{
  }
  return reply({empty:true,total:list.totalElements,pages:list.totalPages,alternatives})
  }
+ if(preview){await reconcile(items.length);return reply({preview:true,questions:items,total:list.totalElements,pages:list.totalPages})}
  const attempt=await service('attempt',{uid:user.id,course,items});
  await reconcile(items.length);
  return reply({...attempt,total:list.totalElements,pages:list.totalPages});

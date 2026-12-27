@@ -93,13 +93,33 @@ async function extCall(action,more={}){
  const {data,error}=await db.functions.invoke('boniverso-provas',{body:{action,course,...more}});
  if(error||data?.error)throw Error(data?.error||'Serviço de provas indisponível.');return data
 }
+function openFacultyReview(items){
+ const host=$('quiz');current=null;answers={};host.hidden=false;
+ host.replaceChildren(el('h2','Consulta docente · Português'));
+ for(const [i,q] of items.entries()){
+ const card=el('details',undefined,'report-row');card.open=i===0;
+ card.append(el('summary',[i+1+'. '+q.board,q.exam_year,q.topic].filter(Boolean).join(' · ')));
+ const support=renderStimulus(q.stimulus);if(support)card.append(support);
+ card.append(adqText(q.prompt));
+ q.options.forEach((o,k)=>{const row=el('div',undefined,'choice');row.append(el('strong',letters[k]+'.'),adqText(o));card.append(row)});
+ const key=el('details',undefined,'feedback');key.append(el('summary','Ver gabarito'),el('strong','Alternativa '+letters[q.correct_index]));card.append(key);host.append(card)
+ }
+ host.append(nodeButton('Fechar consulta',()=>{host.replaceChildren();host.hidden=true;$('extPanel').scrollIntoView({block:'start'})}));
+ host.scrollIntoView({block:'start'})
+}
 async function extPanel(){
  const area=$('extPanel'),msg=$('extMessage');if(!area)return;
- const admin=staff==='admin';area.hidden=!admin;
+ const admin=staff==='admin',educator=admin||staff==='teacher';area.hidden=!educator;
  try{
  const state=await extCall('status');
- if(!state.ready&&!admin)return;
- area.hidden=false;$('extConfig').hidden=!admin;$('extOpen').hidden=!state.ready||!course;
+ if(!state.ready&&!educator)return;
+ area.hidden=false;$('extConfig').hidden=!admin;$('extOpen').hidden=!state.ready||(!course&&!educator);
+ $('extModeBox').hidden=!educator;
+ $('extMode').value=educator?'preview':'practice';
+ $('extMode').disabled=!course;
+ const previewing=()=>educator&&$('extMode').value==='preview';
+ function modeLabel(){$('extGo').textContent=previewing()?'Consultar questões com gabarito':'Treinar com provas';$('extNotice').hidden=!previewing()}
+ $('extMode').onchange=modeLabel;modeLabel();
  msg.textContent=state.ready?'Acesso configurado. Consulta temporária por até 24 horas.':'Ative a conexão com a API das Questões.';
  function balance(q){
  if(!q)return;
@@ -116,8 +136,8 @@ async function extPanel(){
  $('extSave').onclick=async()=>{const input=$('extToken');$('extSave').disabled=true;try{await extCall('setup',{key:input.value.trim()});$('extConfig').open=false;await extPanel()}catch(e){msg.textContent=e.message}finally{input.value='';$('extSave').disabled=false}};
  $('extOpen').onclick=async()=>{try{const r=await extCall('catalog');for(const [id,rows,label] of [['extBoard',r.boards,'Todas as bancas'],['extTopic',r.topics,'Todos os tópicos']])$(id).replaceChildren(option('',label),...rows.sort((a,b)=>a.label.localeCompare(b.label,'pt-BR')).map(o=>option(String(o.id),o.label)));$('extFilters').hidden=false;$('extOpen').hidden=true}catch(e){msg.textContent=e.message}};
  let page=0;const choices=$('extOptions');
- async function run(next){if(busy||!course)return;busy=true;choices.replaceChildren(el('p','Buscando questões e conferindo gabaritos…'));$('extNext').hidden=true;const filters=['extBoard','extTopic','extYear','extCount'].map($);filters.forEach(s=>s.disabled=true);const c=course;msg.textContent='Conferindo questões e gabaritos…';$('extGo').disabled=true;try{
- const r=await extCall('start',{board:$('extBoard').value,topic:$('extTopic').value,year:$('extYear').value,count:Number($('extCount').value),page:next});if(c!==course)return;
+ async function run(next){if(busy||(!course&&!previewing()))return;busy=true;choices.replaceChildren(el('p','Buscando questões e conferindo gabaritos…'));$('extNext').hidden=true;const filters=['extBoard','extTopic','extYear','extCount'].map($);filters.forEach(s=>s.disabled=true);const c=course;msg.textContent='Conferindo questões e gabaritos…';$('extGo').disabled=true;try{
+ const r=await extCall('start',{preview:previewing(),board:$('extBoard').value,topic:$('extTopic').value,year:$('extYear').value,count:Number($('extCount').value),page:next});if(c!==course)return;
  choices.replaceChildren();
  if(r.empty){
  msg.textContent='Nenhuma questão foi descontada do seu saldo pessoal.';
@@ -133,7 +153,7 @@ async function extPanel(){
  choices.append(nodeButton('Limpar filtros',()=>{active.forEach(id=>$(id).value='');choices.replaceChildren();msg.textContent='Escolha os filtros para um novo treino.';$('extBoard').focus()}));
  choices.scrollIntoView({block:'nearest'});return}
  $('extPanel').after($('quiz'));
- page=next;$('extNext').hidden=page+1>=r.pages;msg.textContent=r.total+' resultados do fornecedor · '+r.questions.length+' questões neste treino. Gabarito após confirmar. Sem comentários da Luna.';openQuiz(r)
+ page=next;$('extNext').hidden=page+1>=r.pages;msg.textContent=r.total+' resultados do fornecedor · '+r.questions.length+' questões neste treino. Gabarito após confirmar. Sem comentários da Luna.';if(r.preview&&educator){msg.textContent=r.total+' resultados · '+r.questions.length+' questões para consulta docente.';openFacultyReview(r.questions)}else openQuiz(r)
  }catch(e){choices.replaceChildren(el('p',e.message));msg.textContent=e.message}finally{filters.forEach(s=>s.disabled=false);busy=false;$('extGo').disabled=false;try{const stat=await extCall('status');if(course===c)balance(stat.quota)}catch{}}}
  $('extGo').onclick=()=>run(0);$('extNext').onclick=()=>run(page+1);
  $('extFilters').onchange=()=>{choices.replaceChildren();$('extNext').hidden=true;page=0}
