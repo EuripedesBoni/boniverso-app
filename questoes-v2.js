@@ -101,7 +101,18 @@ async function extPanel(){
  if(!state.ready&&!admin)return;
  area.hidden=false;$('extConfig').hidden=!admin;$('extOpen').hidden=!state.ready||!course;
  msg.textContent=state.ready?'Acesso configurado. Consulta temporária por até 24 horas.':'Ative a conexão com a API das Questões.';
- if(admin)msg.textContent+=' Reserva diária do aplicativo: '+state.used+' de 420 unidades.';
+ function balance(q){
+ if(!q)return;
+ const count=$('extCount'),prev=count.value;
+ for(const opt of count.options)opt.disabled=Number(opt.value)>q.available;
+ if(+prev>q.available){count.value=Array.from(count.options).filter(o=>!o.disabled).pop()?.value||'5';$('extNext').hidden=true}
+ $('extGo').disabled=$('extNext').disabled=q.available<5;
+ $('extBalance').textContent='Seu saldo de provas: '+(q.monthlyCap-q.monthly)+' de '+q.monthlyCap+' questões no mês · '+(q.dailyCap-q.daily)+' de '+q.dailyCap+' hoje. Renovação mensal no dia 1º (Brasília).';
+ if(q.available<5)$('extBalance').textContent+=' Saldo pessoal ou geral abaixo do mínimo de 5. Continue no banco próprio.';
+ $('extOverall').hidden=!admin;
+ if(admin)$('extOverall').textContent='Reservas do aplicativo: '+q.monthUsed+' de 4.000 unidades no mês · '+q.dayUsed+' de 420 hoje.'+(q.monthUsed>=3200?' Atenção: pelo menos 80% do limite mensal reservado.':'');
+ }
+ balance(state.quota);
  $('extSave').onclick=async()=>{const input=$('extToken');$('extSave').disabled=true;try{await extCall('setup',{key:input.value.trim()});$('extConfig').open=false;await extPanel()}catch(e){msg.textContent=e.message}finally{input.value='';$('extSave').disabled=false}};
  $('extOpen').onclick=async()=>{try{const r=await extCall('catalog');for(const [id,rows,label] of [['extBoard',r.boards,'Todas as bancas'],['extTopic',r.topics,'Todos os tópicos']])$(id).replaceChildren(option('',label),...rows.sort((a,b)=>a.label.localeCompare(b.label,'pt-BR')).map(o=>option(String(o.id),o.label)));$('extFilters').hidden=false;$('extOpen').hidden=true}catch(e){msg.textContent=e.message}};
  let page=0;
@@ -109,7 +120,7 @@ async function extPanel(){
  const r=await extCall('start',{board:$('extBoard').value,topic:$('extTopic').value,year:$('extYear').value,count:Number($('extCount').value),page:next});if(c!==course)return;
  if(r.empty){msg.textContent='Nenhuma questão válida nesta seleção. Altere a banca, o tópico ou o ano.';return}
  page=next;$('extNext').hidden=page+1>=r.pages;msg.textContent=r.total+' resultados do fornecedor · '+r.questions.length+' questões neste treino. Gabarito após confirmar. Sem comentários da Luna.';openQuiz(r)
- }catch(e){msg.textContent=e.message}finally{busy=false;$('extGo').disabled=false}}
+ }catch(e){msg.textContent=e.message}finally{busy=false;$('extGo').disabled=false;try{const stat=await extCall('status');if(course===c)balance(stat.quota)}catch{}}}
  $('extGo').onclick=()=>run(0);$('extNext').onclick=()=>run(page+1);
  $('extFilters').onchange=()=>{$('extNext').hidden=true;page=0}
  }catch(e){msg.textContent=e.message}

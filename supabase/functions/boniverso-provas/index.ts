@@ -10,6 +10,7 @@ Deno.serve(async req=>{
  if(req.method!=="POST")return reply({error:"Método inválido."},405);
  const authorization=req.headers.get("authorization")||"";
  if(!/^Bearer \S+$/i.test(authorization))return reply({error:"Faça login."},401);
+ let release:(()=>Promise<unknown>)|null=null;
  try{
  const dbUrl=Deno.env.get("SUPABASE_URL")!;
  const db=createClient(dbUrl,Deno.env.get("SUPABASE_ANON_KEY")!,{global:{headers:{Authorization:authorization}},auth:{persistSession:false,autoRefreshToken:false}});
@@ -22,9 +23,16 @@ Deno.serve(async req=>{
  const svc=createClient(dbUrl,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
  async function service(op:string,p:any={}){const {data,error}=await svc.rpc('bv_ext_service',{op,p});if(error)throw Error('db');return data}
  async function api(path:string,k=''){const r=await fetch(base+path,{headers:k?{'X-Api-Key':k}:{},redirect:'error',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(String(r.status));return await r.json()}
- if(action==='status')return reply({ready:g.ready,used:g.role==='admin'?g.used:undefined,mine:g.mine});
+ async function budget(n=0,settle:string|null=null,actual:number|null=null){
+ const {data,error}=await svc.rpc('bv_ext_limit',{u:user.id,n,staff:['admin','teacher'].includes(g.role),settle,actual});
+ if(error||!data)throw Error('db');
+ if(g.role!=='admin'){delete data.dayUsed;delete data.monthUsed}
+ return data
+ }
+ if(action==='status')return reply({ready:g.ready,quota:await budget()});
  if(action==='setup'){
  if(g.role!=='admin'||!/^[-a-zA-Z0-9_.=+/]{12,500}$/.test(body.key||''))return reply({error:'Confira a chave e o acesso administrativo.'});
+ const setup=await budget(1);if(setup.error)return reply({error:setup.error});
  const check=await api('questoes?materiaId=134&size=1&anulada=false',body.key);
  if(!check.content?.length)return reply({error:'Nenhuma questão encontrada na validação.'});
  await service('save',{key:body.key});return reply({ready:true})
@@ -43,7 +51,9 @@ Deno.serve(async req=>{
  const board=pick(refs.boards,body.board),topic=pick(refs.topics,body.topic);
  if(body.board&&!board||body.topic&&!topic||body.year&&!/^(19|20)\d{2}$/.test(body.year))return reply({error:'Confira os filtros.'});
  if(board)qs.set('bancaId',board.id);if(topic)qs.set('topicoId',topic.id);if(body.year)qs.set('ano',body.year);
- await gate(n*2);
+ if(!g.allowed)return reply({error:'Selecione um curso autorizado.'});
+ const res=await budget(n);if(res.error)return reply({error:res.error+' O banco próprio continua disponível.'});
+ release=()=>budget(0,res.id,0);
  const key=await service('read');
  const list=await api('questoes?'+qs,key);
  const items:any[]=[];
@@ -57,8 +67,9 @@ Deno.serve(async req=>{
  return {provider:'adq',id:'adq-'+q.id,origin:'API das Questões',board:label(q.banca)||board?.label||'Concurso',topic:topic?.label||label(q.topicos?.[0])||'Língua Portuguesa',exam_year:q.ano,difficulty:label(q.dificuldade),prompt:q.enunciado,stimulus:{type:'adq',body:q.textoBase?.texto||'',title:label(q.prova)||label(q.instituicao)||''},options:q.options.map((o:any)=>o.text),correct_index:ci,explanations:[]}
  }));items.push(...group.filter(Boolean))
  }
- if(!items.length)return reply({empty:true,total:list.totalElements});
+ if(!items.length){await release();release=null;return reply({empty:true,total:list.totalElements})}
  const attempt=await service('attempt',{uid:user.id,course,items});
+ release=null;await budget(0,res.id,items.length);
  return reply({...attempt,total:list.totalElements,pages:list.totalPages});
- }catch(e){const msg:Record<string,string>={'401':'Chave recusada. Confira a configuração.','402':'Acesso do fornecedor expirado ou pendente.','403':'Acesso recusado pelo fornecedor.','429':'Cota do fornecedor atingida.','gate':'Verifique o curso ou aguarde a renovação do limite do piloto.'};return reply({error:msg[e.message]||'Consulta indisponível. O banco próprio continua disponível.'})}
+ }catch(e){if(release)await release().catch(()=>{});const msg:Record<string,string>={'401':'Chave recusada. Confira a configuração.','402':'Acesso do fornecedor expirado ou pendente.','403':'Acesso recusado pelo fornecedor.','429':'Cota do fornecedor atingida.','gate':'Verifique o curso ou aguarde a renovação do limite do piloto.'};return reply({error:msg[e.message]||'Consulta indisponível. O banco próprio continua disponível.'})}
 });
