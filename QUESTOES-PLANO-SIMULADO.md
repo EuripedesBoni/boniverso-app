@@ -26,4 +26,7 @@
 - Simulado semanal: edição e exclusão de rascunhos, inclusão/remoção da quinta alternativa, cancelamento de liberação futura sem tentativas e nova aprovação. Provas liberadas ou respondidas protegidas.
 - Vitrine dos três planos: banco, quantidade de treinos, simulado semanal, cota Luna e plano mensal; preços/condições existentes preservados. Plano gerado mensalmente é distinto do plano com acompanhamento individual do Premium.
 
-- Ajuste final: 5, 10, 15 ou 20 por treino. Nenhum link de caderno/gabarito é enviado ao aluno; versão antiga recebe texto de apoio dentro do próprio enunciado.
+## Revisão pedagógica após retorno do usuário (26/12/2026)
+O acervo preliminar de 1.000 itens continha questões mecânicas em excesso. 955 itens do lote automatizado não revisado foram retirados de novas tentativas (preservados no histórico administrativo). O banco ativo tem 95 questões: 50 inéditas redigidas individualmente em formato de concurso, ENEM e vestibular, 30 exercícios de fundamentos e 15 autorais inspiradas em provas. O treino geral prioriza as novas e as oficiais autorizadas. Infográficos agora avaliam inferência, finalidade e uso de evidências, não operações aritméticas. Não se anuncia 1.000 questões na vitrine até a revisão do restante. A revisão humana do professor continua necessária.
+- Navegação livre pelas questões com mapa de pendências e botões anterior/próxima. Opções 5, 10, 15, 20. Novo endereço questoes-v2.html evita cache antigo. Gabaritos e fontes PDF nunca são enviados ao aluno; textos/gráficos em linha.
+- Luna: instruções pedagógicas reforçadas; não gerar exercícios de cálculo ou distratores óbvios. Teste de geração paga não executado.
