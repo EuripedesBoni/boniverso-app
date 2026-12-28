@@ -90,8 +90,26 @@ function adqText(html){
  }}walk(tpl.content,box);return box
 }
 async function extCall(action,more={}){
- const {data,error}=await db.functions.invoke('boniverso-provas',{body:{action,course,...more}});
- if(error||data?.error)throw Error(data?.error||'Serviço de provas indisponível.');return data
+ const invoke=async(session)=>db.functions.invoke('boniverso-provas',{headers:{Authorization:'Bearer '+session.access_token},body:{action,course,...more}});
+ let {data:{session}}=await db.auth.getSession();
+ if(!session)throw Error('Sessão encerrada. Entre novamente no BoniVerso.');
+ let result=await invoke(session);
+ // A consulta de estado e de filtros é somente leitura; pode ser repetida uma vez após renovar o token.
+ if(['status','catalog'].includes(action)&&result.error?.context?.status===401){
+   const fresh=await db.auth.refreshSession();
+   if(fresh.data?.session&&!fresh.error)result=await invoke(fresh.data.session);
+ }
+ const {data,error}=result;
+ if(error){
+   const code=error.context?.status;
+   if(code===401)throw Error('Sessão expirada. Saia e entre novamente com a conta de professor ou administrador.');
+   if(code===403)throw Error('Acesso não autorizado para este perfil ou curso. Confira a conta conectada.');
+   throw Error('Não foi possível conectar ao serviço de provas. Toque em Tentar novamente.');
+ }
+ if(data?.error)throw Error(data.error);
+ if(!data)throw Error('O serviço não enviou uma resposta. Tente novamente.');
+ if(data.role&&data.role!==staff)throw Error('O perfil da sessão mudou. Reabra a página após entrar com a conta correta.');
+ return data
 }
 function openFacultyReview(items){
  const host=$('quiz');current=null;answers={};host.hidden=false;
@@ -110,6 +128,10 @@ function openFacultyReview(items){
 async function extPanel(){
  const area=$('extPanel'),msg=$('extMessage');if(!area)return;
  const admin=staff==='admin',educator=admin||staff==='teacher';area.hidden=!educator;
+ $('extRetry').hidden=true;
+ $('extRetry').onclick=()=>extPanel();
+ $('extOpen').hidden=true;
+ if(educator)msg.textContent='Verificando acesso docente…';
  try{
  const state=await extCall('status');
  if(!state.ready&&!educator)return;
@@ -134,7 +156,7 @@ async function extPanel(){
  }
  balance(state.quota);
  $('extSave').onclick=async()=>{const input=$('extToken');$('extSave').disabled=true;try{await extCall('setup',{key:input.value.trim()});$('extConfig').open=false;await extPanel()}catch(e){msg.textContent=e.message}finally{input.value='';$('extSave').disabled=false}};
- $('extOpen').onclick=async()=>{try{const r=await extCall('catalog');for(const [id,rows,label] of [['extBoard',r.boards,'Todas as bancas'],['extTopic',r.topics,'Todos os tópicos']])$(id).replaceChildren(option('',label),...rows.sort((a,b)=>a.label.localeCompare(b.label,'pt-BR')).map(o=>option(String(o.id),o.label)));$('extFilters').hidden=false;$('extOpen').hidden=true}catch(e){msg.textContent=e.message}};
+ $('extOpen').onclick=async()=>{const button=$('extOpen');button.disabled=true;try{const r=await extCall('catalog');for(const [id,rows,label] of [['extBoard',r.boards,'Todas as bancas'],['extTopic',r.topics,'Todos os tópicos']])$(id).replaceChildren(option('',label),...rows.sort((a,b)=>a.label.localeCompare(b.label,'pt-BR')).map(o=>option(String(o.id),o.label)));$('extFilters').hidden=false;button.hidden=true;$('extRetry').hidden=true}catch(e){msg.textContent=e.message;$('extRetry').hidden=false}finally{button.disabled=false}};
  let page=0;const choices=$('extOptions');
  async function run(next){if(busy||(!course&&!previewing()))return;busy=true;choices.replaceChildren(el('p','Buscando questões e conferindo gabaritos…'));$('extNext').hidden=true;const filters=['extBoard','extTopic','extYear','extCount'].map($);filters.forEach(s=>s.disabled=true);const c=course;msg.textContent='Conferindo questões e gabaritos…';$('extGo').disabled=true;try{
  const r=await extCall('start',{preview:previewing(),board:$('extBoard').value,topic:$('extTopic').value,year:$('extYear').value,count:Number($('extCount').value),page:next});if(c!==course)return;
@@ -157,9 +179,10 @@ async function extPanel(){
  }catch(e){choices.replaceChildren(el('p',e.message));msg.textContent=e.message}finally{filters.forEach(s=>s.disabled=false);busy=false;$('extGo').disabled=false;try{const stat=await extCall('status');if(course===c)balance(stat.quota)}catch{}}}
  $('extGo').onclick=()=>run(0);$('extNext').onclick=()=>run(page+1);
  $('extFilters').onchange=()=>{choices.replaceChildren();$('extNext').hidden=true;page=0}
- }catch(e){msg.textContent=e.message}
+ if(educator&&state.ready)await $('extOpen').onclick();
+ }catch(e){area.hidden=false;msg.textContent=e.message;$('extRetry').hidden=false}
 }
-async function boot(){try{if(!cfg.supabaseUrl||!cfg.supabasePublishableKey)throw Error('Configuração indisponível.');db=createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});const {data:{user},error}=await db.auth.getUser();if(error||!user){status('Entre na sua conta BoniVerso para continuar.',true);return}catalog=await rpc('catalog');staff=catalog.role;if($('bankSummary')&&Number.isInteger(catalog.total))$('bankSummary').textContent=String(catalog.total)+' questões disponíveis · prioridade para o novo acervo de Língua Portuguesa e Redação em modelo de concurso, ENEM e vestibular.';configureCourses();fill('topic',catalog.topics||topics,'Todos os assuntos');fill('axis',catalog.axes||axes,'Todos os eixos');fill('bankFormat',catalog.formats||[],'Todos os formatos');fill('aiAxis',axes);fill('staffAxis',axes);fill('board',catalog.boards||[],'Todas as bancas');fill('year',catalog.years||[],'Todos os anos');setupFacets(catalog.facets);fill('aiTopic',topics);fill('staffTopic',topics);fill('reviewTopic',catalog.topics||topics,'Todos');fill('reviewFormat',catalog.formats||[],'Todos');$('studentAi').hidden=staff!=='student';if(['teacher','admin'].includes(staff)){
+async function boot(){try{if(!cfg.supabaseUrl||!cfg.supabasePublishableKey)throw Error('Configuração indisponível.');db=createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});const {data:{user},error}=await db.auth.getUser();if(error||!user){status('Entre na sua conta BoniVerso para continuar.',true);return}catalog=await rpc('catalog');staff=catalog.role;const profileLabels={teacher:'Professor — consulta docente',admin:'Administrador — consulta docente',student:'Aluno — treino individual'};$('profileMode').textContent='Perfil ativo: '+(profileLabels[staff]||'não identificado');$('profileMode').hidden=false;if($('bankSummary')&&Number.isInteger(catalog.total))$('bankSummary').textContent=String(catalog.total)+' questões disponíveis · prioridade para o novo acervo de Língua Portuguesa e Redação em modelo de concurso, ENEM e vestibular.';configureCourses();fill('topic',catalog.topics||topics,'Todos os assuntos');fill('axis',catalog.axes||axes,'Todos os eixos');fill('bankFormat',catalog.formats||[],'Todos os formatos');fill('aiAxis',axes);fill('staffAxis',axes);fill('board',catalog.boards||[],'Todas as bancas');fill('year',catalog.years||[],'Todos os anos');setupFacets(catalog.facets);fill('aiTopic',topics);fill('staffTopic',topics);fill('reviewTopic',catalog.topics||topics,'Todos');fill('reviewFormat',catalog.formats||[],'Todos');$('studentAi').hidden=staff!=='student';if(['teacher','admin'].includes(staff)){
 const panel=$('reviewList').closest('.card');
 $('reviewTopic').parentElement.hidden=true;$('reviewFormat').parentElement.hidden=true;
 $('start').closest('.card').querySelector('h2').textContent='Filtrar questões';

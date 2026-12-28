@@ -15,14 +15,16 @@ Deno.serve(async req=>{
  try{
  const dbUrl=Deno.env.get("SUPABASE_URL")!;
  const db=createClient(dbUrl,Deno.env.get("SUPABASE_ANON_KEY")!,{global:{headers:{Authorization:authorization}},auth:{persistSession:false,autoRefreshToken:false}});
- const {data:{user},error:authError}=await db.auth.getUser();
+ const token=authorization.replace(/^Bearer\s+/i,"");
+ const {data:{user},error:authError}=await db.auth.getUser(token);
 
  if(!user||authError)return reply({error:"Sessão inválida."},401);
  const body=await req.json(),{action,course}=body;
  const gate=async(units:number)=>{const {data,error}=await db.rpc('bv_ext_gate',{c:course||null,units});if(error)throw new Error('gate');return data};
  const g=await gate(0);
+ if(!g || g.uid!==user.id || !["admin","teacher","student"].includes(g.role))return reply({error:"Sessão sem acesso autorizado."},403);
  const svc=createClient(dbUrl,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
- async function service(op:string,p:any={}){const {data,error}=await svc.rpc('bv_ext_service',{op,p});if(error)throw Error('db');return data}
+ async function service(op:string,p:any={}){const {data,error}=await svc.rpc('bv_ext_service',{op,p});if(error){console.error('bv_ext_service',op,error.code||'unknown');throw Error('db')}return data}
  async function api(path:string,k=''){const r=await fetch(base+path,{headers:k?{'X-Api-Key':k}:{},redirect:'error',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(String(r.status));return await r.json()}
  async function budget(n=0,settle:string|null=null,actual:number|null=null){
  const {data,error}=await svc.rpc('bv_ext_limit',{u:user.id,n,staff:['admin','teacher'].includes(g.role),settle,actual});
@@ -30,7 +32,7 @@ Deno.serve(async req=>{
  if(g.role!=='admin'){delete data.dayUsed;delete data.monthUsed}
  return data
  }
- if(action==='status')return reply({ready:g.ready,quota:await budget()});
+ if(action==='status')return reply({ready:g.ready,role:g.role,quota:await budget()});
  if(action==='setup'){
  if(g.role!=='admin'||!/^[-a-zA-Z0-9_.=+/]{12,500}$/.test(body.key||''))return reply({error:'Confira a chave e o acesso administrativo.'});
  const setup=await budget(1);if(setup.error)return reply({error:setup.error});
@@ -44,7 +46,7 @@ Deno.serve(async req=>{
  const subject=m.find((v:any)=>v.id===134&&v.label.includes('Portuguesa'));if(!subject)throw Error('subject');
  refs={until:Date.now()+3600000,topics:subject.topics.map(({id,label}:any)=>({id,label})),boards:b.map(({id,label}:any)=>({id,label}))}
  }
- if(action==='catalog')return reply({topics:refs.topics,boards:refs.boards});
+ if(action==='catalog')return reply({role:g.role,topics:refs.topics,boards:refs.boards});
  const n=Number(body.count),page=Number(body.page||0);
  if(action!=='start'||![5,10,15,20].includes(n)||!Number.isInteger(page)||page<0||page>5000)return reply({error:'Seleção inválida.'});
  const qs=new URLSearchParams({materiaId:'134',anulada:'false',size:String(n),page:String(page),sort:'ano,desc'});
@@ -95,5 +97,5 @@ Deno.serve(async req=>{
  const attempt=await service('attempt',{uid:user.id,course,items});
  await reconcile(items.length);
  return reply({...attempt,total:list.totalElements,pages:list.totalPages});
- }catch(e){if(release)await release().catch(()=>{});const msg:Record<string,string>={'401':'Chave recusada. Confira a configuração.','402':'Acesso do fornecedor expirado ou pendente.','403':'Acesso recusado pelo fornecedor.','429':'Cota do fornecedor atingida.','gate':'Verifique o curso ou aguarde a renovação do limite do piloto.'};return reply({error:msg[e.message]||'Consulta indisponível. O banco próprio continua disponível.'})}
+ }catch(e){console.warn('boniverso-provas', String(e?.message||'unknown').slice(0,80));if(release)await release().catch(()=>{});const msg:Record<string,string>={'401':'Chave recusada. Confira a configuração.','402':'Acesso do fornecedor expirado ou pendente.','403':'Acesso recusado pelo fornecedor.','429':'Cota do fornecedor atingida.','gate':'Verifique o curso ou aguarde a renovação do limite do piloto.'};return reply({error:msg[e.message]||'Consulta indisponível. O banco próprio continua disponível.'})}
 });
