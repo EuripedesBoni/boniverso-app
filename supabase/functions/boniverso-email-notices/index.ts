@@ -86,8 +86,9 @@ Deno.serve(async (req) => {
         const feedback = row.event_type === "feedback_published";
         const updated = row.event_type === "proposal_updated";
         const retry = row.event_type === "essay_retry_opened";
-        const destination = retry ? app + "?pagina=redacoes" : app;
-        const courseNotice = ["lesson_new", "repertoire_new"].includes(row.event_type);
+        const questionBank = row.event_type === "question_bank_available";
+        const destination = questionBank ? app + "questoes-v2.html" : retry ? app + "?pagina=redacoes" : app;
+        const courseNotice = ["lesson_new", "repertoire_new", "question_bank_available"].includes(row.event_type);
         const subject = courseNotice ? row.assignment_title + " · BoniVerso" : row.assignment_title + (retry ? " · novo envio autorizado" : feedback ? " · correção disponível" : updated ? " · proposta atualizada" : " disponível no BoniVerso");
         const lines = ["Olá!", "", courseNotice
           ? "O professor disponibilizou ou atualizou conteúdo do seu curso ou turma. Confira na plataforma."
@@ -96,6 +97,16 @@ Deno.serve(async (req) => {
           : feedback
           ? "O professor liberou sua devolutiva de " + row.assignment_title + "."
           : "A proposta " + row.assignment_title + (updated ? " foi atualizada." : " já está disponível no BoniVerso.")];
+        if (questionBank) {
+          const { data: notice, error: noticeError } = await db.from("boniverso_notices")
+            .select("body, event_type, audience, course_id").eq("id", row.notice_id).maybeSingle();
+          if (noticeError || notice?.event_type !== "question_bank_available" ||
+              notice?.audience !== "course" || !notice?.course_id ||
+              typeof notice?.body !== "string" || !notice.body.trim()) {
+            throw new Error("Comunicado de curso indisponível.");
+          }
+          lines.splice(2, 1, ...notice.body.split(/\r?\n/).filter(line => line.trim()));
+        }
         if (!feedback && !retry && row.has_pdf) lines.push("Na plataforma, você pode consultar o PDF da proposta e enviar a redação.");
         if (!feedback && !retry && row.due_at) {
           lines.push("Prazo (horário de Brasília): " + new Intl.DateTimeFormat("pt-BR", {
