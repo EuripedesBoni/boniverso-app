@@ -8,7 +8,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
   const brDate = date => date ? new Date(date.includes('T')?date:date+'T12:00:00').toLocaleDateString('pt-BR') : 'Sem prazo';
   const svg = (name,size=19) => { const p={home:'<path d="m3 10 9-7 9 7v10H3z"/>',book:'<path d="M12 6c-3-2-6-2-10-2v15c4 0 7 0 10 2m0-15c3-2 6-2 10-2v15c-4 0-7 0-10 2m0-15v15"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',pen:'<path d="m4 20 4-1L20 7l-4-4L4 15zM14 5l4 4"/>',chart:'<path d="M4 20v-8m5 8V5m5 15v-5m5 5V8"/>',profile:'<circle cx="12" cy="8" r="4"/><path d="M4 22c0-5 3-8 8-8s8 3 8 8"/>',people:'<circle cx="8" cy="8" r="3"/><path d="M2 20v-2a6 6 0 0 1 12 0v2m3-13a3 3 0 0 1 0 6"/>',credit:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 11h20"/>',check:'<path d="m4 12 5 5L20 6"/>',plus:'<path d="M12 5v14M5 12h14"/>',play:'<path d="m8 5 11 7-11 7z"/>',lock:'<rect x="5" y="10" width="14" height="12" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',logout:'<path d="M10 4H4v16h6m5-3 5-5-5-5m5 5H8"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>'}[name]||'<circle cx="12" cy="12" r="9"/>'; return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">${p}</svg>`; };
   const originalShell = $('#app').innerHTML;
-  let courseOnly=false, courseOnlyWriting=false;
+  let courseOnly=false, courseOnlyWriting=false, courseOnlyQuestions=false;
   let user=null, profile=null, staffRole=null, screen='home', recovery=false, avatarUrl=null, accountStatus='active', contact=null, contactError=false, passwordBusy=false;
   const currentPasswordEnforced=window.BONIVERSO_CONFIG?.requireCurrentPasswordEnabled===true;
   const contactLabel=v=>{const s=String(v||'');return /^\+55\d{11}$/.test(s)?'+55 ('+s.slice(3,5)+') '+s.slice(5,10)+'-'+s.slice(10):s||'Não cadastrado';};
@@ -24,6 +24,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
       ['performance','Meu Desempenho','chart'],
       ['repertoires','Repertório Semanal','book','./repertorios-semanais.html']
     ]:[]),
+    ...(courseOnlyQuestions?[['questions','Banco de questões','book','./questoes-v2.html?rev=scope1']]:[]),
     ['profile','Meu perfil','profile']
   ];
   function renderNavItem([key,title,icon,href], className, mobile=false){
@@ -31,7 +32,7 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
     const allowed=courseOnly?' data-bv-limited-nav':'';
     const content=svg(icon)+'<span>'+esc(mobile&&key==='repertoires'?'Repertório':title)+'</span>';
     return href
-      ? `<a class="${classes}" href="${href}" aria-label="${esc(title)}" data-bv-weekly-nav${allowed}>${content}</a>`
+      ? `<a class="${classes}" href="${href}" aria-label="${esc(title)}" ${key==='repertoires'?'data-bv-weekly-nav':''}${allowed}>${content}</a>`
       : `<button class="${classes}" data-online-action="nav" data-id="${key}"${allowed}>${content}</button>`;
   }
   function toast(msg){const c=$('#toasts');if(!c){alert(msg);return;}const x=document.createElement('div');x.className='toast';x.textContent=msg;c.appendChild(x);setTimeout(()=>x.remove(),4200);}
@@ -79,6 +80,8 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
     if(mode.error) throw mode.error;
     courseOnly=mode.data===true;
     courseOnlyWriting=courseOnly&&(await db.rpc('bv_my_course_only_writing_access')).data===true;
+    courseOnlyQuestions=courseOnly&&(await db.rpc('bv_my_course_only_question_access')).data===true;
+    document.documentElement.classList.toggle('bv-course-only-questions',courseOnlyQuestions);
     document.documentElement.classList.toggle('bv-course-only',courseOnly);
     const nav=courseOnly?limitedNav():staffRole?navStaff:navStudent;
     if(courseOnly&&!nav.some(([key,,,href])=>key===screen&&!href))screen='courses';
@@ -513,4 +516,4 @@ export async function startBoniVerso(db, {recoveryLink=false}={}) {
   // INITIAL_SESSION is the sole startup path; avoids racing PASSWORD_RECOVERY.
 }
 
-const bvLimitedStyle=document.createElement('style');bvLimitedStyle.textContent='.bv-course-only #sideNav > :not([data-bv-limited-nav]),.bv-course-only #mobileBottom > :not([data-bv-limited-nav]),.bv-course-only #searchButton,.bv-course-only #notifications{display:none!important}';document.head.append(bvLimitedStyle);
+const bvLimitedStyle=document.createElement('style');bvLimitedStyle.textContent='.bv-course-only #sideNav > :not([data-bv-limited-nav]),.bv-course-only #mobileBottom > :not([data-bv-limited-nav]),.bv-course-only #searchButton,.bv-course-only #notifications,.bv-course-only:not(.bv-course-only-questions) .bv-quiz-shortcut{display:none!important}';document.head.append(bvLimitedStyle);
